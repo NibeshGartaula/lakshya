@@ -27,12 +27,13 @@
   --color-success: #2a7047;
   --color-success-soft: #e0f1e6;
 
-  /* Study heatmap levels */
+  /* Study heatmap levels (0m, 1-29m, 30-59m, 1-2h, 2-3h, 3h+) */
   --heat-0: #ffffff;
-  --heat-1: #cce7d4;
-  --heat-2: #8bc99e;
-  --heat-3: #4aa36c;
-  --heat-4: #1f6b3e;
+  --heat-1: #d8f0de;
+  --heat-2: #9dd4ac;
+  --heat-3: #5eb27a;
+  --heat-4: #2d7d4d;
+  --heat-5: #174c2c;
 
   /* Flashcard sticky-note colours */
   --note-yellow: #fdf3b8;
@@ -116,10 +117,11 @@
   --color-success-soft: #1e3526;
 
   --heat-0: #2a372e;
-  --heat-1: #234932;
-  --heat-2: #2e6945;
-  --heat-3: #3f915d;
-  --heat-4: #63c485;
+  --heat-1: #1f3d2b;
+  --heat-2: #28573a;
+  --heat-3: #367b4f;
+  --heat-4: #4ea56c;
+  --heat-5: #78d897;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);

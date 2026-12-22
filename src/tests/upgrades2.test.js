@@ -23,9 +23,9 @@ test("buildForestSvg grows one tree per session without capping at 30", () => {
   const svg40 = buildForestSvg(40);
   assert.match(svg5, /with 5 trees/);
   assert.match(svg40, /with 40 trees/);
-  // Each tree emits a ground shadow ellipse with fill="rgba(31,42,34,0.12)"
-  const shadows5 = (svg5.match(/rgba\(31,42,34,0\.12\)/g) || []).length;
-  const shadows40 = (svg40.match(/rgba\(31,42,34,0\.12\)/g) || []).length;
+  // Each tree emits a ground shadow ellipse with fill="rgba(31,42,34,0.13)"
+  const shadows5 = (svg5.match(/rgba\(31,42,34,0\.13\)/g) || []).length;
+  const shadows40 = (svg40.match(/rgba\(31,42,34,0\.13\)/g) || []).length;
   assert.equal(shadows5, 5);
   assert.equal(shadows40, 40);
 });

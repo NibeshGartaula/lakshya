@@ -82,10 +82,15 @@ test("focus timer computes elapsed time from saved startedAt timestamp", () => {
   assert.equal(done.finished, true);
 });
 
-test("study heatmap levels match Section 7.3 thresholds", () => {
+test("study heatmap levels match 6-level app-open time thresholds", () => {
   assert.equal(getHeatmapLevel(0), 0);
-  assert.equal(getHeatmapLevel(5), 1);
-  assert.equal(getHeatmapLevel(25), 2);
+  assert.equal(getHeatmapLevel(2), 1);
+  assert.equal(getHeatmapLevel(29), 1);
+  assert.equal(getHeatmapLevel(30), 2);
+  assert.equal(getHeatmapLevel(59), 2);
   assert.equal(getHeatmapLevel(60), 3);
-  assert.equal(getHeatmapLevel(150), 4);
+  assert.equal(getHeatmapLevel(119), 3);
+  assert.equal(getHeatmapLevel(120), 4);
+  assert.equal(getHeatmapLevel(179), 4);
+  assert.equal(getHeatmapLevel(180), 5);
 });

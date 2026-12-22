@@ -230,6 +230,24 @@ export function setStorageAdapter(adapter) {
 /**
  * Default settings record stored under id: "app".
  */
+export const DEFAULT_ENABLED_FEATURES = {
+  timetable: true,
+  attendance: true,
+  assignments: true,
+  syllabus: true,
+  heatmap: true,
+  flashcards: true,
+  importantQuestions: true,
+  marks: true,
+  pastPapers: true,
+  gpa: true,
+  exams: true,
+  scholarships: true,
+  habits: true,
+  stats: true,
+  backExams: true,
+};
+
 export const DEFAULT_SETTINGS = {
   id: "app",
   theme: "light",
@@ -244,6 +262,10 @@ export const DEFAULT_SETTINGS = {
   lastBackupAt: null,
   backupReminderDays: 21,
   version: "0.1.0",
+  subjectTreeMap: {},
+  showExtraInOverall: false,
+  enabledFeatures: { ...DEFAULT_ENABLED_FEATURES },
+  autoRefreshMode: "default", // "default" (hidden 2-day), "off", or "month"
 };
 
 const storageChangeListeners = new Set();

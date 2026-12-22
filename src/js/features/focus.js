@@ -1,16 +1,28 @@
 /**
- * Forest focus timer (Section 7.2).
- * - Pomodoro (25/5) and Free mode (custom minutes).
- * - Subject picker includes active back subjects so study time counts in stats, heatmap, and forest.
- * - Smooth, pleasant calm ambient audio generated offline via Web Audio API with volume control.
- * - Saves startedAt timestamp so elapsed time survives screen off / background tabs.
- * - Requests Screen Wake Lock while running and re-requests on visibilitychange.
+ * Forest focus timer:
+ * - Separate tree type per subject (15 distinct types, stable assignment)
+ * - Tabs: Overall Study (default), each subject (normal & active Back Exam), Extra (last)
+ * - Extra tab checkbox: "Show Extra trees in Overall Study" (unticked by default)
+ * - Gradual tree growth over the session (weed -> sprout -> stem -> shrub -> sapling -> full tree)
+ * - Red "Give Up" button only while running (no Cancel/Restart while active)
+ * - Every stopped session is saved once at the stage it reached
+ * - Smooth calm ambient audio generated offline via Web Audio API with volume control
  */
 
-import { generateId, getStorage } from "../core/storage.js";
+import { generateId, getSettings, getStorage, saveSettings } from "../core/storage.js";
 import { listSubjectsForStudy } from "../core/subjects.js";
 import { getTodayIso } from "../core/dates.js";
-import { buildForestSvg } from "../core/forest-svg.js";
+import {
+  EXTRA_SUBJECT_ID,
+  EXTRA_TREE_TYPE,
+  OVERALL_VIEW_ID,
+  TREE_TYPE_NAMES,
+  buildForestSvg,
+  ensureSubjectTreeAssignments,
+  getForestSessionsForView,
+  getGrowthStage,
+  getStageLabel,
+} from "../core/forest-svg.js";
 import { escapeHtml } from "../core/ui.js";
 
 export const POMODORO_STUDY_MIN = 25;
@@ -22,6 +34,7 @@ let wakeLockSentinel = null;
 let audioCtx = null;
 let masterGain = null;
 let audioStopFn = null;
+let selectedTab = OVERALL_VIEW_ID;
 
 /**
  * Pure elapsed/remaining calculator from saved start timestamp.
@@ -101,9 +114,6 @@ function setCalmAudioVolume(volume01) {
   }
 }
 
-/**
- * Create a smooth pink-noise buffer (much softer and warmer than white noise).
- */
 function createPinkNoiseBuffer(ctx, seconds = 4) {
   const length = ctx.sampleRate * seconds;
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
@@ -147,7 +157,6 @@ function startCalmAudio(kind, volume01 = 0.6) {
     lowpass.frequency.value = kind === "rain" ? 950 : 420;
     lowpass.Q.value = 0.6;
 
-    // Very gentle slow breathing LFO on filter cutoff
     const lfo = audioCtx.createOscillator();
     const lfoGain = audioCtx.createGain();
     lfo.frequency.value = kind === "rain" ? 0.08 : 0.05;
@@ -167,7 +176,6 @@ function startCalmAudio(kind, volume01 = 0.6) {
       lfo.disconnect();
     });
   } else {
-    // Warm ambient chord tones ("music" or "birds" gentle pad)
     const freqs = kind === "birds" ? [261.63, 329.63, 392.0] : [174.61, 220.0, 261.63, 329.63];
     const padFilter = audioCtx.createBiquadFilter();
     padFilter.type = "lowpass";
@@ -191,7 +199,6 @@ function startCalmAudio(kind, volume01 = 0.6) {
     }
 
     if (kind === "birds") {
-      // Soft occasional delicate bird-like chime notes
       const chirpTimer = setInterval(() => {
         if (!audioCtx || audioCtx.state !== "running") return;
         const now = audioCtx.currentTime;
@@ -229,72 +236,203 @@ function startCalmAudio(kind, volume01 = 0.6) {
   };
 }
 
-async function logCompletedSession({ subjectId, minutes }, storage = getStorage()) {
-  const todayIso = getTodayIso();
-  await storage.put("focusSessions", {
-    id: generateId("foc"),
-    dateIso: todayIso,
-    subjectId: subjectId || "",
-    minutes,
-    completedAt: new Date().toISOString(),
-  });
+/**
+ * Persist a focus session ONCE at the growth stage it reached.
+ */
+async function saveFocusPlantSession(
+  { sessionId, subjectId, elapsedSec, targetSec, treeType },
+  storage = getStorage()
+) {
+  const id = sessionId || generateId("foc");
+  const existing = await storage.get("focusSessions", id);
+  if (existing) return existing; // Prevent duplicate saves for the same attempt
 
+  const safeElapsed = Math.max(0, Math.round(elapsedSec));
+  const safeTarget = Math.max(60, Math.round(targetSec || POMODORO_STUDY_MIN * 60));
+  const stage = getGrowthStage(safeElapsed, safeTarget);
+  const minutes = Math.max(1, Math.round(safeElapsed / 60));
+  const todayIso = getTodayIso();
+
+  const record = {
+    id,
+    dateIso: todayIso,
+    subjectId: subjectId || EXTRA_SUBJECT_ID,
+    minutes,
+    elapsedSec: safeElapsed,
+    targetSec: safeTarget,
+    stage,
+    treeType,
+    completedAt: new Date().toISOString(),
+  };
+  await storage.put("focusSessions", record);
+
+  // Also record bySubject minutes in studyMinutesByDay without erasing foreground activeSeconds
   const existingDay = await storage.get("studyMinutesByDay", todayIso);
-  const nextMinutes = (existingDay?.minutes || 0) + minutes;
+  const nextMinutes = Math.max(Number(existingDay?.minutes) || 0, minutes);
   const bySubject = { ...(existingDay?.bySubject || {}) };
-  if (subjectId) {
-    bySubject[subjectId] = (bySubject[subjectId] || 0) + minutes;
-  }
+  const key = subjectId || EXTRA_SUBJECT_ID;
+  bySubject[key] = (bySubject[key] || 0) + minutes;
   await storage.put("studyMinutesByDay", {
+    ...(existingDay || {}),
     id: todayIso,
     minutes: nextMinutes,
+    activeSeconds: Number(existingDay?.activeSeconds) || 0,
     bySubject,
   });
+
+  return record;
 }
 
-export async function renderFocusView(container, { settings }) {
+export async function renderFocusView(container, ctx = {}) {
   const storage = getStorage();
-  const [subjects, sessions] = await Promise.all([
+  const [freshSettings, subjects, sessions] = await Promise.all([
+    getSettings(storage),
     listSubjectsForStudy(true, storage),
     storage.getAll("focusSessions"),
   ]);
+
+  // Ensure every subject has a stable assigned tree type (0..14)
+  const { treeMap, changed } = ensureSubjectTreeAssignments(subjects, freshSettings.subjectTreeMap);
+  let currentSettings = freshSettings;
+  if (changed) {
+    currentSettings = await saveSettings({ subjectTreeMap: treeMap }, storage);
+    if (ctx.onSettingsChange) ctx.onSettingsChange(currentSettings);
+  }
 
   let active = loadActiveTimer() || {
     mode: "pomodoro",
     phase: "study",
     durationSec: POMODORO_STUDY_MIN * 60,
-    subjectId: subjects[0]?.id || "",
+    subjectId: subjects[0]?.id || EXTRA_SUBJECT_ID,
     soundOn: false,
     soundKind: "rain",
     volume: 0.6,
     running: false,
     startedAtMs: null,
+    sessionId: null,
   };
   if (typeof active.volume !== "number") active.volume = 0.6;
+  if (!active.subjectId) active.subjectId = subjects[0]?.id || EXTRA_SUBJECT_ID;
+
+  // Keep selectedTab valid if a subject was removed
+  const validSubjectIds = new Set(subjects.map((s) => s.id));
+  if (
+    selectedTab !== OVERALL_VIEW_ID &&
+    selectedTab !== EXTRA_SUBJECT_ID &&
+    !validSubjectIds.has(selectedTab)
+  ) {
+    selectedTab = OVERALL_VIEW_ID;
+  }
+
+  // Determine which subject a new timer started from this tab belongs to
+  const effectiveTimerSubjectId =
+    active.running
+      ? active.subjectId
+      : selectedTab === EXTRA_SUBJECT_ID
+        ? EXTRA_SUBJECT_ID
+        : selectedTab === OVERALL_VIEW_ID
+          ? (validSubjectIds.has(active.subjectId) ? active.subjectId : subjects[0]?.id || EXTRA_SUBJECT_ID)
+          : selectedTab;
+
+  const timerTreeType =
+    effectiveTimerSubjectId === EXTRA_SUBJECT_ID
+      ? EXTRA_TREE_TYPE
+      : treeMap[effectiveTimerSubjectId] ?? 0;
+
+  const forestSessions = getForestSessionsForView(sessions, {
+    view: selectedTab,
+    treeMap,
+    showExtraInOverall: Boolean(currentSettings.showExtraInOverall),
+  });
+
+  const liveStatus = computeTimerRemaining(active);
+  const liveStage = active.running && active.phase === "study"
+    ? getGrowthStage(liveStatus.elapsedSec, active.durationSec)
+    : null;
+
+  const shouldShowLiveInCurrentTab =
+    active.running &&
+    active.phase === "study" &&
+    (selectedTab === OVERALL_VIEW_ID
+      ? active.subjectId !== EXTRA_SUBJECT_ID || Boolean(currentSettings.showExtraInOverall)
+      : selectedTab === active.subjectId);
+
+  const forestItemsToRender = shouldShowLiveInCurrentTab
+    ? [...forestSessions, { treeType: timerTreeType, stage: liveStage, isLive: true }]
+    : forestSessions;
 
   const wakeSupported = typeof navigator !== "undefined" && "wakeLock" in navigator;
+  const activeTabLabel =
+    selectedTab === OVERALL_VIEW_ID
+      ? "Overall Study"
+      : selectedTab === EXTRA_SUBJECT_ID
+        ? "Extra"
+        : subjects.find((s) => s.id === selectedTab)?.name || "Subject";
+
+  const selectedTreeTypeName =
+    selectedTab === EXTRA_SUBJECT_ID
+      ? TREE_TYPE_NAMES[EXTRA_TREE_TYPE]
+      : selectedTab !== OVERALL_VIEW_ID
+        ? TREE_TYPE_NAMES[treeMap[selectedTab] ?? 0]
+        : null;
 
   container.innerHTML = `
+    <div class="card" style="margin-bottom: 1rem;">
+      <div class="row-actions" role="tablist" aria-label="Study forest tabs" style="overflow-x: auto; flex-wrap: nowrap; padding-bottom: 0.25rem;">
+        <button type="button" role="tab" aria-selected="${selectedTab === OVERALL_VIEW_ID}" class="btn btn--sm ${selectedTab === OVERALL_VIEW_ID ? "btn--primary" : ""}" data-tab="${OVERALL_VIEW_ID}" style="white-space: nowrap;">
+          Overall Study
+        </button>
+        ${subjects
+          .map(
+            (s) => `
+          <button type="button" role="tab" aria-selected="${selectedTab === s.id}" class="btn btn--sm ${selectedTab === s.id ? "btn--primary" : ""}" data-tab="${escapeHtml(s.id)}" style="white-space: nowrap;">
+            ${escapeHtml(s.name)}${s.isBack ? " (Back)" : ""}
+          </button>`
+          )
+          .join("")}
+        <button type="button" role="tab" aria-selected="${selectedTab === EXTRA_SUBJECT_ID}" class="btn btn--sm ${selectedTab === EXTRA_SUBJECT_ID ? "btn--primary" : ""}" data-tab="${EXTRA_SUBJECT_ID}" style="white-space: nowrap;">
+          Extra
+        </button>
+      </div>
+    </div>
+
     <div class="split-grid">
       <section class="card" style="text-align: center;">
         <p class="card__title">${active.phase === "rest" ? "Rest time" : "Focus session"}</p>
-        <p class="card__value" id="focus-clock" style="font-size: 3rem; font-variant-numeric: tabular-nums;">${formatClock(computeTimerRemaining(active).remainingSec)}</p>
+        <p class="card__value" id="focus-clock" style="font-size: 3rem; font-variant-numeric: tabular-nums;">${formatClock(liveStatus.remainingSec)}</p>
+        <p class="field__hint" id="focus-stage-label" style="margin-top: -0.25rem;">
+          ${liveStage ? `Growing: ${escapeHtml(getStageLabel(liveStage))}` : `Ready to plant: ${escapeHtml(TREE_TYPE_NAMES[timerTreeType] || "Tree")}`}
+        </p>
 
-        <div class="row-actions" style="justify-content: center; margin: 1rem 0;">
-          <select class="select" id="focus-mode" style="max-width: 170px;" aria-label="Timer mode">
-            <option value="pomodoro" ${active.mode === "pomodoro" ? "selected" : ""}>Pomodoro (25/5)</option>
-            <option value="free" ${active.mode === "free" ? "selected" : ""}>Free mode</option>
-          </select>
-          <input class="input" id="focus-custom-min" type="number" min="1" max="180" value="${Math.round(active.durationSec / 60)}" style="max-width: 90px; display: ${active.mode === "free" ? "inline-flex" : "none"};" aria-label="Custom minutes" />
-        </div>
+        ${
+          !active.running
+            ? `
+          <div class="row-actions" style="justify-content: center; margin: 1rem 0;">
+            <select class="select" id="focus-mode" style="max-width: 170px;" aria-label="Timer mode">
+              <option value="pomodoro" ${active.mode === "pomodoro" ? "selected" : ""}>Pomodoro (25/5)</option>
+              <option value="free" ${active.mode === "free" ? "selected" : ""}>Free mode</option>
+            </select>
+            <input class="input" id="focus-custom-min" type="number" min="1" max="180" value="${Math.round(active.durationSec / 60)}" style="max-width: 90px; display: ${active.mode === "free" ? "inline-flex" : "none"};" aria-label="Custom minutes" />
+          </div>
 
-        <div class="field" style="text-align: left;">
-          <label class="field__label" for="focus-subject">Subject (normal & active back subjects)</label>
-          <select class="select" id="focus-subject">
-            <option value="">General study</option>
-            ${subjects.map((s) => `<option value="${escapeHtml(s.id)}" ${active.subjectId === s.id ? "selected" : ""}>${escapeHtml(s.name)}${s.isBack ? " [Back]" : ""}</option>`).join("")}
-          </select>
-        </div>
+          ${
+            selectedTab === OVERALL_VIEW_ID && subjects.length
+              ? `
+            <div class="field" style="text-align: left;">
+              <label class="field__label" for="focus-subject">Subject</label>
+              <select class="select" id="focus-subject">
+                ${subjects.map((s) => `<option value="${escapeHtml(s.id)}" ${effectiveTimerSubjectId === s.id ? "selected" : ""}>${escapeHtml(s.name)}${s.isBack ? " (Back)" : ""} — ${escapeHtml(TREE_TYPE_NAMES[treeMap[s.id] ?? 0])}</option>`).join("")}
+              </select>
+            </div>`
+              : ""
+          }
+          `
+            : `<p class="card__meta" style="margin: 0.75rem 0;">Studying: <strong>${
+                active.subjectId === EXTRA_SUBJECT_ID
+                  ? "Extra"
+                  : escapeHtml(subjects.find((s) => s.id === active.subjectId)?.name || "Subject")
+              }</strong></p>`
+        }
 
         <div class="switch-row" style="text-align: left;">
           <label for="focus-sound-toggle"><strong>Calm background sound</strong><br /><span class="field__hint">Smooth offline audio via Web Audio API</span></label>
@@ -316,8 +454,11 @@ export async function renderFocusView(container, { settings }) {
         </div>
 
         <div class="row-actions" style="justify-content: center; margin-top: 1rem;">
-          <button type="button" class="btn btn--primary" id="focus-start">${active.running ? "Running..." : "Start"}</button>
-          <button type="button" class="btn" id="focus-stop">Stop / Reset</button>
+          ${
+            active.running
+              ? `<button type="button" class="btn btn--danger" id="focus-give-up" style="background: #c62828; border-color: #c62828; color: #ffffff;">Give Up</button>`
+              : `<button type="button" class="btn btn--primary" id="focus-start">Start</button>`
+          }
         </div>
 
         ${
@@ -328,14 +469,31 @@ export async function renderFocusView(container, { settings }) {
       </section>
 
       <section class="card">
-        <h2>Your Forest (${sessions.length} tree${sessions.length === 1 ? "" : "s"})</h2>
-        <p class="card__meta">Every finished focus session plants a new tree on your island. Keep going to grow a lush forest.</p>
-        ${buildForestSvg(sessions.length)}
+        <h2>${escapeHtml(activeTabLabel)} Forest</h2>
+        <p class="card__meta">
+          ${
+            selectedTreeTypeName
+              ? `Tree type: <strong>${escapeHtml(selectedTreeTypeName)}</strong> · ${forestSessions.length} plant${forestSessions.length === 1 ? "" : "s"} saved.`
+              : `Combined forest across your subjects · ${forestSessions.length} plant${forestSessions.length === 1 ? "" : "s"}.`
+          }
+        </p>
+        <div id="focus-forest-wrap">${buildForestSvg(forestItemsToRender)}</div>
+        ${
+          selectedTab === EXTRA_SUBJECT_ID
+            ? `
+          <div class="switch-row" style="margin-top: 0.75rem; border-top: 1px solid var(--color-border); padding-top: 0.75rem;">
+            <label for="opt-extra-in-overall"><strong>Show Extra trees in Overall Study</strong></label>
+            <input type="checkbox" id="opt-extra-in-overall" ${currentSettings.showExtraInOverall ? "checked" : ""} />
+          </div>`
+            : ""
+        }
       </section>
     </div>
   `;
 
   const clockEl = container.querySelector("#focus-clock");
+  const stageLabelEl = container.querySelector("#focus-stage-label");
+  const forestWrapEl = container.querySelector("#focus-forest-wrap");
   const modeEl = container.querySelector("#focus-mode");
   const customEl = container.querySelector("#focus-custom-min");
   const subjectEl = container.querySelector("#focus-subject");
@@ -351,27 +509,60 @@ export async function renderFocusView(container, { settings }) {
     }
   }
 
-  async function onSessionFinish() {
+  function updateLiveVisuals(status) {
+    if (clockEl) clockEl.textContent = formatClock(status.remainingSec);
+    if (active.running && active.phase === "study") {
+      const stage = getGrowthStage(status.elapsedSec, active.durationSec);
+      if (stageLabelEl) stageLabelEl.textContent = `Growing: ${getStageLabel(stage)}`;
+      if (forestWrapEl && shouldShowLiveInCurrentTab) {
+        forestWrapEl.innerHTML = buildForestSvg([
+          ...forestSessions,
+          { treeType: timerTreeType, stage, isLive: true },
+        ]);
+      }
+    }
+  }
+
+  async function finalizeCurrentSession(elapsedSec) {
     clearTicker();
     stopCalmAudio();
     await releaseWakeLock();
 
+    const finishedFull = elapsedSec >= active.durationSec;
     if (active.phase === "study") {
-      const minutes = Math.max(1, Math.round(active.durationSec / 60));
-      await logCompletedSession({ subjectId: active.subjectId, minutes }, storage);
-      if (active.mode === "pomodoro") {
-        active = {
-          ...active,
-          phase: "rest",
-          durationSec: POMODORO_REST_MIN * 60,
-          running: false,
-          startedAtMs: null,
-        };
-      } else {
-        active = { ...active, running: false, startedAtMs: null };
-      }
+      const treeType =
+        active.subjectId === EXTRA_SUBJECT_ID
+          ? EXTRA_TREE_TYPE
+          : treeMap[active.subjectId] ?? 0;
+      const saved = await saveFocusPlantSession(
+        {
+          sessionId: active.sessionId || generateId("foc"),
+          subjectId: active.subjectId,
+          elapsedSec,
+          targetSec: active.durationSec,
+          treeType,
+        },
+        storage
+      );
+
+      active = {
+        ...active,
+        phase: finishedFull && active.mode === "pomodoro" ? "rest" : "study",
+        durationSec:
+          finishedFull && active.mode === "pomodoro"
+            ? POMODORO_REST_MIN * 60
+            : POMODORO_STUDY_MIN * 60,
+        running: false,
+        startedAtMs: null,
+        sessionId: null,
+      };
       saveActiveTimer(active);
-      alert("Focus session complete! A new tree grew in your forest.");
+
+      if (finishedFull) {
+        alert("Focus session complete! A full-grown tree was planted in your forest.");
+      } else {
+        alert(`Session ended. Saved as: ${getStageLabel(saved.stage)}.`);
+      }
     } else {
       active = {
         ...active,
@@ -379,20 +570,21 @@ export async function renderFocusView(container, { settings }) {
         durationSec: POMODORO_STUDY_MIN * 60,
         running: false,
         startedAtMs: null,
+        sessionId: null,
       };
       saveActiveTimer(active);
       alert("Rest finished! Ready for the next session.");
     }
-    renderFocusView(container, { settings });
+    renderFocusView(container, ctx);
   }
 
   function startTicker() {
     clearTicker();
     tickInterval = setInterval(() => {
       const status = computeTimerRemaining(active);
-      if (clockEl) clockEl.textContent = formatClock(status.remainingSec);
+      updateLiveVisuals(status);
       if (status.finished) {
-        onSessionFinish();
+        finalizeCurrentSession(active.durationSec);
       }
     }, 1000);
   }
@@ -402,32 +594,59 @@ export async function renderFocusView(container, { settings }) {
     requestWakeLock();
   }
 
-  modeEl.addEventListener("change", () => {
-    active.mode = modeEl.value;
-    customEl.style.display = active.mode === "free" ? "inline-flex" : "none";
-    if (!active.running) {
-      active.phase = "study";
-      active.durationSec =
-        active.mode === "pomodoro"
-          ? POMODORO_STUDY_MIN * 60
-          : Math.max(1, Number(customEl.value) || 25) * 60;
-      clockEl.textContent = formatClock(active.durationSec);
-      saveActiveTimer(active);
-    }
+  // Tab switching
+  container.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedTab = btn.dataset.tab;
+      if (!active.running && selectedTab !== OVERALL_VIEW_ID) {
+        active.subjectId = selectedTab;
+        saveActiveTimer(active);
+      }
+      renderFocusView(container, ctx);
+    });
   });
 
-  customEl.addEventListener("change", () => {
-    if (!active.running && active.mode === "free") {
-      active.durationSec = Math.max(1, Number(customEl.value) || 25) * 60;
-      clockEl.textContent = formatClock(active.durationSec);
-      saveActiveTimer(active);
-    }
-  });
+  const extraOverallToggle = container.querySelector("#opt-extra-in-overall");
+  if (extraOverallToggle) {
+    extraOverallToggle.addEventListener("change", async (e) => {
+      currentSettings = await saveSettings({ showExtraInOverall: e.target.checked }, storage);
+      if (ctx.onSettingsChange) ctx.onSettingsChange(currentSettings);
+    });
+  }
 
-  subjectEl.addEventListener("change", () => {
-    active.subjectId = subjectEl.value;
-    saveActiveTimer(active);
-  });
+  if (modeEl) {
+    modeEl.addEventListener("change", () => {
+      active.mode = modeEl.value;
+      if (customEl) customEl.style.display = active.mode === "free" ? "inline-flex" : "none";
+      if (!active.running) {
+        active.phase = "study";
+        active.durationSec =
+          active.mode === "pomodoro"
+            ? POMODORO_STUDY_MIN * 60
+            : Math.max(1, Number(customEl?.value) || 25) * 60;
+        if (clockEl) clockEl.textContent = formatClock(active.durationSec);
+        saveActiveTimer(active);
+      }
+    });
+  }
+
+  if (customEl) {
+    customEl.addEventListener("change", () => {
+      if (!active.running && active.mode === "free") {
+        active.durationSec = Math.max(1, Number(customEl.value) || 25) * 60;
+        if (clockEl) clockEl.textContent = formatClock(active.durationSec);
+        saveActiveTimer(active);
+      }
+    });
+  }
+
+  if (subjectEl) {
+    subjectEl.addEventListener("change", () => {
+      active.subjectId = subjectEl.value;
+      saveActiveTimer(active);
+      renderFocusView(container, ctx);
+    });
+  }
 
   soundToggle.addEventListener("change", () => {
     active.soundOn = soundToggle.checked;
@@ -449,38 +668,35 @@ export async function renderFocusView(container, { settings }) {
     setCalmAudioVolume(active.volume);
   });
 
-  container.querySelector("#focus-start").addEventListener("click", async () => {
-    if (active.running) return;
-    active.running = true;
-    active.startedAtMs = Date.now();
-    saveActiveTimer(active);
-    if (active.soundOn) startCalmAudio(active.soundKind, active.volume);
-    await requestWakeLock();
-    startTicker();
-    container.querySelector("#focus-start").textContent = "Running...";
-  });
+  const startBtn = container.querySelector("#focus-start");
+  if (startBtn) {
+    startBtn.addEventListener("click", async () => {
+      if (active.running) return;
+      active.subjectId = effectiveTimerSubjectId;
+      active.running = true;
+      active.startedAtMs = Date.now();
+      active.sessionId = generateId("foc");
+      saveActiveTimer(active);
+      if (active.soundOn) startCalmAudio(active.soundKind, active.volume);
+      await requestWakeLock();
+      renderFocusView(container, ctx);
+    });
+  }
 
-  container.querySelector("#focus-stop").addEventListener("click", async () => {
-    clearTicker();
-    stopCalmAudio();
-    await releaseWakeLock();
-    active.running = false;
-    active.startedAtMs = null;
-    active.phase = "study";
-    active.durationSec =
-      active.mode === "pomodoro"
-        ? POMODORO_STUDY_MIN * 60
-        : Math.max(1, Number(customEl.value) || 25) * 60;
-    saveActiveTimer(active);
-    renderFocusView(container, { settings });
-  });
+  const giveUpBtn = container.querySelector("#focus-give-up");
+  if (giveUpBtn) {
+    giveUpBtn.addEventListener("click", async () => {
+      const status = computeTimerRemaining(active);
+      await finalizeCurrentSession(status.elapsedSec);
+    });
+  }
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && active.running) {
       requestWakeLock();
       const status = computeTimerRemaining(active);
-      if (clockEl) clockEl.textContent = formatClock(status.remainingSec);
-      if (status.finished) onSessionFinish();
+      updateLiveVisuals(status);
+      if (status.finished) finalizeCurrentSession(active.durationSec);
     }
   });
 }

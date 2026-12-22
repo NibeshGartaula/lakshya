@@ -1,4 +1,4 @@
-const CACHE_NAME = "lakshya-shell-v1.2.1";
+const CACHE_NAME = "lakshya-shell-v1.3.0";
 
 const SHELL_ASSETS = [
   "./",
@@ -14,6 +14,8 @@ const SHELL_ASSETS = [
   "./src/js/core/dates.js",
   "./src/js/core/storage.js",
   "./src/js/core/subjects.js",
+  "./src/js/core/app-time-tracker.js",
+  "./src/js/core/refresh.js",
   "./src/js/core/notifications.js",
   "./src/js/core/backup.js",
   "./src/js/core/cloud-sync.js",

@@ -1,5 +1,7 @@
 import { createDatePairElement, getTodayIso } from "./core/dates.js";
-import { getSettings, getStorage, saveSettings } from "./core/storage.js";
+import { DEFAULT_ENABLED_FEATURES, getSettings, getStorage, saveSettings } from "./core/storage.js";
+import { startAppTimeTracker } from "./core/app-time-tracker.js";
+import { checkAutoRefreshOnStart, performFullRefresh } from "./core/refresh.js";
 import {
   BROWSER_LIMIT_NOTICE,
   getNotificationPermission,
@@ -38,12 +40,36 @@ import { renderStatsNotesView } from "./features/stats-notes.js";
 import { renderBackExamsView } from "./features/back-exams.js";
 import { escapeHtml } from "./core/ui.js";
 
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 
 const state = {
   route: "dashboard",
   settings: null,
 };
+
+/**
+ * Independent toggleable features shown as checkboxes in Settings -> Features.
+ * Always on (no checkbox): Home, Subjects, Focus Timer, Settings.
+ */
+const TOGGLEABLE_FEATURES = [
+  { key: "timetable", route: "timetable", label: "Time Table" },
+  { key: "attendance", route: "attendance", label: "Attendance" },
+  { key: "assignments", route: "assignments", label: "Assignments" },
+  { key: "syllabus", route: "syllabus", label: "Syllabus" },
+  { key: "heatmap", route: "heatmap", label: "Heatmap" },
+  { key: "flashcards", route: "flashcards", label: "Flash Cards" },
+  { key: "importantQuestions", route: "important-questions", label: "Important Questions" },
+  { key: "marks", route: "marks", label: "Marks" },
+  { key: "pastPapers", route: "past-papers", label: "Past Paper" },
+  { key: "gpa", route: "gpa", label: "GPA Calculator" },
+  { key: "exams", route: "exams", label: "Exams" },
+  { key: "scholarships", route: "scholarships", label: "Scholarships" },
+  { key: "habits", route: "habits", label: "Habits" },
+  { key: "stats", route: "stats", label: "Study and Notes" },
+  { key: "backExams", route: "back-exams", label: "Back Exam" },
+];
+
+const ROUTE_TO_FEATURE_KEY = new Map(TOGGLEABLE_FEATURES.map((f) => [f.route, f.key]));
 
 const ROUTE_TITLES = {
   dashboard: "Lakshya",
@@ -67,6 +93,16 @@ const ROUTE_TITLES = {
   settings: "Settings",
 };
 
+function getEnabledFeatures(settings) {
+  return { ...DEFAULT_ENABLED_FEATURES, ...(settings?.enabledFeatures || {}) };
+}
+
+function isRouteEnabled(route, settings) {
+  const key = ROUTE_TO_FEATURE_KEY.get(route);
+  if (!key) return true; // Home, Subjects, Focus Timer, Settings are always on
+  return Boolean(getEnabledFeatures(settings)[key]);
+}
+
 function applyThemeAndMotion(settings) {
   document.documentElement.setAttribute("data-theme", settings.theme === "dark" ? "dark" : "light");
   document.documentElement.setAttribute("data-reduce-motion", settings.reduceMotion ? "true" : "false");
@@ -74,9 +110,14 @@ function applyThemeAndMotion(settings) {
   if (themeBtn) {
     themeBtn.textContent = settings.theme === "dark" ? "Light mode" : "Dark mode";
   }
-  const backNav = document.getElementById("nav-back-exams");
-  if (backNav) {
-    backNav.hidden = !settings.backExamsEnabled;
+
+  // Apply feature visibility to navigation tabs (never deletes any data)
+  const feat = getEnabledFeatures(settings);
+  for (const item of TOGGLEABLE_FEATURES) {
+    const btn = document.querySelector(`.nav-item[data-route="${item.route}"]`);
+    if (btn) {
+      btn.hidden = !feat[item.key];
+    }
   }
 }
 
@@ -103,6 +144,7 @@ function updateNavActive(route) {
 
 async function renderSettings(container) {
   const s = state.settings;
+  const feat = getEnabledFeatures(s);
   const perm = getNotificationPermission();
   const backupStatus = await getBackupStatus();
 
@@ -122,11 +164,20 @@ async function renderSettings(container) {
           <label for="opt-reduce-motion"><strong>Reduce motion</strong><br /><span class="field__hint">Turns off short animations</span></label>
           <input type="checkbox" id="opt-reduce-motion" ${s.reduceMotion ? "checked" : ""} />
         </div>
-        <div class="switch-row">
-          <label for="opt-back-exams"><strong>Back Exams mode</strong><br /><span class="field__hint">Shows Back Exams in the side menu</span></label>
-          <input type="checkbox" id="opt-back-exams" ${s.backExamsEnabled ? "checked" : ""} />
-        </div>
         <p class="card__meta" style="margin-top: 0.75rem;">Storage: <strong>${escapeHtml(getStorage().type)}</strong> · Version: <strong>v${APP_VERSION}</strong></p>
+      </section>
+
+      <section class="card" aria-labelledby="features-heading">
+        <h2 id="features-heading">Features</h2>
+        <p class="card__meta" style="margin-bottom: 0.5rem;">Show or hide tabs in navigation. Hiding a feature never deletes your saved data.</p>
+        <p class="field__hint" style="margin-bottom: 0.5rem;">Always on: Home, Subjects, Focus Timer, Settings.</p>
+        ${TOGGLEABLE_FEATURES.map(
+          (f) => `
+          <div class="switch-row" style="min-height: 36px; padding: 0.25rem 0;">
+            <label for="opt-feat-${f.key}"><strong>${escapeHtml(f.label)}</strong></label>
+            <input type="checkbox" id="opt-feat-${f.key}" data-feature-key="${f.key}" ${feat[f.key] ? "checked" : ""} />
+          </div>`
+        ).join("")}
       </section>
 
       <section class="card" aria-labelledby="notif-heading">
@@ -165,6 +216,22 @@ async function renderSettings(container) {
       <section class="card" aria-labelledby="cloud-sync-heading">
         <h2 id="cloud-sync-heading">Cloud sync & account</h2>
         <div id="cloud-sync-panel"></div>
+      </section>
+
+      <section class="card" aria-labelledby="refresh-heading">
+        <h2 id="refresh-heading">App refresh</h2>
+        <p class="card__meta" style="margin-bottom: 0.75rem;">Clears cached app files and loads the newest version. Your saved data is never deleted.</p>
+        <div class="field">
+          <label class="field__label" for="opt-auto-refresh">Auto Refresh</label>
+          <select class="select" id="opt-auto-refresh">
+            <option value="off" ${s.autoRefreshMode === "off" ? "selected" : ""}>Off</option>
+            <option value="month" ${s.autoRefreshMode === "month" ? "selected" : ""}>Every 1 month</option>
+          </select>
+        </div>
+        <div class="row-actions" style="margin-top: 0.5rem;">
+          <button type="button" class="btn btn--danger" id="btn-full-refresh" style="background: #c62828; border-color: #c62828; color: #ffffff;">Full Refresh</button>
+        </div>
+        <div id="refresh-feedback" style="margin-top: 0.75rem;"></div>
       </section>
     </div>
     <footer style="text-align: center; margin-top: 1.75rem; font-size: 0.78rem; color: var(--color-text-muted); line-height: 1.6;">
@@ -230,6 +297,7 @@ async function renderSettings(container) {
   };
   drawCloudPanel();
 
+  // Display preferences
   container.querySelector("#opt-nepali-date").addEventListener("change", async (e) => {
     state.settings = await saveSettings({ showNepaliDate: e.target.checked });
     renderTodayHeader();
@@ -245,11 +313,19 @@ async function renderSettings(container) {
     applyThemeAndMotion(state.settings);
   });
 
-  container.querySelector("#opt-back-exams").addEventListener("change", async (e) => {
-    state.settings = await saveSettings({ backExamsEnabled: e.target.checked });
-    applyThemeAndMotion(state.settings);
+  // Feature visibility checkboxes
+  container.querySelectorAll("[data-feature-key]").forEach((cb) => {
+    cb.addEventListener("change", async (e) => {
+      const key = e.target.dataset.featureKey;
+      const nextFeatures = { ...getEnabledFeatures(state.settings), [key]: e.target.checked };
+      const patch = { enabledFeatures: nextFeatures };
+      if (key === "backExams") patch.backExamsEnabled = e.target.checked;
+      state.settings = await saveSettings(patch);
+      applyThemeAndMotion(state.settings);
+    });
   });
 
+  // Notifications
   container.querySelector("#opt-notif").addEventListener("change", async (e) => {
     if (e.target.checked) {
       await requestNotificationPermission();
@@ -266,6 +342,7 @@ async function renderSettings(container) {
     state.settings = await saveSettings({ studyWindowEnd: e.target.value });
   });
 
+  // Backup & restore (kept as is)
   container.querySelector("#btn-export-backup").addEventListener("click", async () => {
     const feedback = container.querySelector("#backup-feedback");
     try {
@@ -298,15 +375,35 @@ async function renderSettings(container) {
     }
     e.target.value = "";
   });
+
+  // Auto Refresh & Full Refresh
+  const autoRefreshEl = container.querySelector("#opt-auto-refresh");
+  if (s.autoRefreshMode !== "off" && s.autoRefreshMode !== "month") {
+    // Keep hidden 2-day default until user explicitly picks Off or Every 1 month
+    autoRefreshEl.selectedIndex = -1;
+  }
+  autoRefreshEl.addEventListener("change", async (e) => {
+    const val = e.target.value === "month" ? "month" : "off";
+    state.settings = await saveSettings({ autoRefreshMode: val });
+  });
+
+  container.querySelector("#btn-full-refresh").addEventListener("click", async () => {
+    const fb = container.querySelector("#refresh-feedback");
+    fb.innerHTML = `<div class="notice notice--success">Clearing cached app files and loading the latest version... Your data stays safe.</div>`;
+    await new Promise((r) => setTimeout(r, 350));
+    await performFullRefresh();
+  });
 }
 
 async function navigate(route) {
   const main = document.getElementById("main-content");
   if (!main) return;
 
-  state.route = route;
-  updateNavActive(route);
-  document.getElementById("page-title").textContent = ROUTE_TITLES[route] || "Lakshya";
+  // Never show a hidden feature page — fall back cleanly to Home
+  const targetRoute = isRouteEnabled(route, state.settings) ? route : "dashboard";
+  state.route = targetRoute;
+  updateNavActive(targetRoute);
+  document.getElementById("page-title").textContent = ROUTE_TITLES[targetRoute] || "Lakshya";
 
   const ctx = {
     settings: state.settings,
@@ -317,7 +414,7 @@ async function navigate(route) {
     },
   };
 
-  switch (route) {
+  switch (targetRoute) {
     case "dashboard":
       await renderDashboardView(main, ctx);
       break;
@@ -391,8 +488,14 @@ function registerServiceWorker() {
 
 async function init() {
   state.settings = await getSettings();
+
+  // Check hidden 2-day default (or user's "Every 1 month" setting) on start when online
+  const refreshing = await checkAutoRefreshOnStart(state.settings.autoRefreshMode);
+  if (refreshing) return;
+
   applyThemeAndMotion(state.settings);
   renderTodayHeader();
+  startAppTimeTracker();
 
   document.getElementById("app-version-label").textContent = `v${APP_VERSION}`;
 
