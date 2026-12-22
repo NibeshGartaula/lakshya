@@ -22,6 +22,41 @@ export function addDaysIso(isoDate, days) {
 }
 
 /**
+ * Pure helper: extract numeric unit order from titles like "Unit 2: Trees" or "Chapter IV".
+ */
+function parseUnitOrder(title) {
+  const text = String(title || "");
+  const numMatch = /\b(?:unit|chapter|module|section)\s*(\d+)\b/i.exec(text);
+  if (numMatch) return Number(numMatch[1]);
+
+  const anyNum = /(\d+)/.exec(text);
+  if (anyNum) return Number(anyNum[1]);
+
+  const romanMatch = /\b(?:unit|chapter|module|section)\s*([IVX]+)\b/i.exec(text);
+  if (romanMatch) {
+    const map = { I: 1, V: 5, X: 10 };
+    const r = romanMatch[1].toUpperCase();
+    let total = 0;
+    for (let i = 0; i < r.length; i += 1) {
+      const curr = map[r[i]] || 0;
+      const next = map[r[i + 1]] || 0;
+      total += curr < next ? -curr : curr;
+    }
+    if (total > 0) return total;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+export function sortUnitsInOrder(units) {
+  return [...(units || [])].sort((a, b) => {
+    const oa = parseUnitOrder(a?.title);
+    const ob = parseUnitOrder(b?.title);
+    if (oa !== ob) return oa - ob;
+    return String(a?.title || "").localeCompare(String(b?.title || ""));
+  });
+}
+
+/**
  * Pure parser: splits pasted syllabus text into units and topics.
  * Handles headings like "Unit 1: Intro", "Chapter 2 - Trees", or plain lines with no commas.
  */
@@ -136,6 +171,7 @@ function loadTesseractLazy() {
 }
 
 let activeSection = "syllabus";
+let selectedSubjectId = "";
 
 export async function renderSyllabusView(container, { settings }) {
   const storage = getStorage();
@@ -147,9 +183,18 @@ export async function renderSyllabusView(container, { settings }) {
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const todayIso = getTodayIso();
 
+  // Keep selectedSubjectId valid; never default to a nonexistent subject
+  if (selectedSubjectId && !subjectMap.has(selectedSubjectId)) {
+    selectedSubjectId = "";
+  }
+
+  const visibleUnits = selectedSubjectId
+    ? sortUnitsInOrder(units.filter((u) => u.subjectId === selectedSubjectId))
+    : [];
+
   container.innerHTML = `
     <div class="row-actions" style="margin-bottom: 1rem;">
-      <button type="button" class="btn ${activeSection === "syllabus" ? "btn--primary" : ""}" id="syl-tab-main">Syllabus (${units.length} units)</button>
+      <button type="button" class="btn ${activeSection === "syllabus" ? "btn--primary" : ""}" id="syl-tab-main">Syllabus (${visibleUnits.length} units)</button>
       <button type="button" class="btn ${activeSection === "extra" ? "btn--primary" : ""}" id="syl-tab-extra">Extra Topics (${extraTopics.length})</button>
     </div>
 
@@ -255,9 +300,9 @@ export async function renderSyllabusView(container, { settings }) {
       <form id="syl-import-form">
         <div class="field">
           <label class="field__label" for="syl-subject">Subject</label>
-          <select class="select" id="syl-subject" name="subjectId">
-            <option value="">General</option>
-            ${subjects.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${s.isBack ? " [Back]" : ""}</option>`).join("")}
+          <select class="select" id="syl-subject" name="subjectId" required>
+            <option value="" disabled ${!selectedSubjectId ? "selected" : ""}>Enter a subject first</option>
+            ${subjects.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === selectedSubjectId ? "selected" : ""}>${escapeHtml(s.name)}${s.isBack ? " (Back)" : ""}</option>`).join("")}
           </select>
         </div>
         <div class="field">
@@ -270,6 +315,12 @@ export async function renderSyllabusView(container, { settings }) {
 
     <div id="syl-units-wrap"></div>
   `;
+
+  const subjectSelect = body.querySelector("#syl-subject");
+  subjectSelect.addEventListener("change", () => {
+    selectedSubjectId = subjectSelect.value;
+    renderSyllabusView(container, { settings });
+  });
 
   const photoInput = body.querySelector("#syl-photo-input");
   const ocrBtn = body.querySelector("#syl-ocr-btn");
@@ -313,9 +364,14 @@ export async function renderSyllabusView(container, { settings }) {
   body.querySelector("#syl-import-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
+    const subjectId = form.subjectId.value;
+    if (!subjectId) {
+      alert("Enter a subject first.");
+      return;
+    }
     const parsed = parseSyllabusText(form.text.value);
     if (!parsed.length) return;
-    const subjectId = form.subjectId.value;
+    selectedSubjectId = subjectId;
     for (const u of parsed) {
       await storage.put("syllabus", { ...u, subjectId });
     }
@@ -323,12 +379,12 @@ export async function renderSyllabusView(container, { settings }) {
   });
 
   const wrap = body.querySelector("#syl-units-wrap");
-  if (!units.length) {
-    wrap.innerHTML = `<div class="empty-state">No syllabus units yet. Paste your syllabus above to break it into topics.</div>`;
+  if (!selectedSubjectId || !visibleUnits.length) {
+    wrap.innerHTML = "";
     return;
   }
 
-  for (const unit of units) {
+  for (const unit of visibleUnits) {
     const subj = subjectMap.get(unit.subjectId);
     const doneCount = (unit.topics || []).filter((t) => t.done).length;
     const totalCount = (unit.topics || []).length;
@@ -339,7 +395,7 @@ export async function renderSyllabusView(container, { settings }) {
     details.style.marginBottom = "0.75rem";
     details.innerHTML = `
       <summary style="cursor: pointer; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-        <span>${escapeHtml(unit.title)} ${subj ? `<span class="badge">${escapeHtml(subj.name)}</span>` : ""}</span>
+        <span>${escapeHtml(unit.title)} ${subj ? `<span class="badge">${escapeHtml(subj.name)}${subj.isBack ? " (Back)" : ""}</span>` : ""}</span>
         <span>${isComplete ? `<span class="badge">Complete</span>` : `<span class="field__hint">${doneCount}/${totalCount}</span>`}</span>
       </summary>
       <div style="margin-top: 0.75rem;">

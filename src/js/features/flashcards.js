@@ -3,8 +3,8 @@
  * - Separate decks per subject (normal + active back subjects).
  * - Sticky-note colours: yellow, red, blue, green.
  * - Mixed quiz with simple spaced repetition ("Know it" / "Don't know it").
- * - Optional browser voice quiz when SpeechRecognition is available.
- * - Make Flashcards screen with copy/download prompt and forgiving parser preview.
+ * - Keyboard typing box and optional browser voice quiz.
+ * - Make Flashcards screen with copy/download prompt, syllabus topic dropdown, and forgiving parser preview.
  */
 
 import { generateId, getStorage } from "../core/storage.js";
@@ -44,9 +44,10 @@ export function getLastQuizScore() {
 
 export async function renderFlashcardsView(container, { settings }) {
   const storage = getStorage();
-  const [subjects, decks] = await Promise.all([
+  const [subjects, decks, syllabusRows] = await Promise.all([
     listSubjectsForStudy(Boolean(settings.backExamsEnabled), storage),
     storage.getAll("flashcardDecks"),
+    storage.getAll("syllabus"),
   ]);
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
 
@@ -75,7 +76,7 @@ export async function renderFlashcardsView(container, { settings }) {
   const body = container.querySelector("#fc-body");
 
   if (activeTab === "make") {
-    renderMakeFlashcards(body, { subjects, storage, settings, container });
+    renderMakeFlashcards(body, { subjects, syllabusRows, storage, settings, container });
     return;
   }
 
@@ -135,7 +136,24 @@ export async function renderFlashcardsView(container, { settings }) {
   }
 }
 
-function renderMakeFlashcards(body, { subjects, storage, settings, container }) {
+function getTopicsForSubject(syllabusRows, subjectId) {
+  if (!subjectId) return [];
+  const topics = [];
+  const seen = new Set();
+  for (const unit of syllabusRows || []) {
+    if (unit.subjectId !== subjectId) continue;
+    for (const t of unit.topics || []) {
+      const name = String(t?.name || "").trim();
+      if (name && !seen.has(name.toLowerCase())) {
+        seen.add(name.toLowerCase());
+        topics.push(name);
+      }
+    }
+  }
+  return topics;
+}
+
+function renderMakeFlashcards(body, { subjects, syllabusRows, storage, settings, container }) {
   body.innerHTML = `
     <div class="split-grid">
       <section class="card">
@@ -143,8 +161,8 @@ function renderMakeFlashcards(body, { subjects, storage, settings, container }) 
         <div class="field">
           <label class="field__label" for="mk-subj">Subject</label>
           <select class="select" id="mk-subj">
-            <option value="">Other / custom</option>
-            ${subjects.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${s.isBack ? " [Back]" : ""}</option>`).join("")}
+            <option value="" disabled selected>Select your subject first</option>
+            ${subjects.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${s.isBack ? " (Back)" : ""}</option>`).join("")}
           </select>
         </div>
         <div class="field">
@@ -157,7 +175,9 @@ function renderMakeFlashcards(body, { subjects, storage, settings, container }) 
         </div>
         <div class="field">
           <label class="field__label" for="mk-topic">Topic</label>
-          <input class="input" id="mk-topic" type="text" placeholder="e.g. Normalization" />
+          <div id="mk-topic-slot">
+            <input class="input" id="mk-topic" type="text" placeholder="e.g. Normalization" />
+          </div>
         </div>
         <div class="field">
           <label class="field__label" for="mk-prompt">Copy-paste prompt</label>
@@ -184,17 +204,45 @@ function renderMakeFlashcards(body, { subjects, storage, settings, container }) 
   const subjSel = body.querySelector("#mk-subj");
   const nameIn = body.querySelector("#mk-subj-name");
   const codeIn = body.querySelector("#mk-code");
-  const topicIn = body.querySelector("#mk-topic");
+  const topicSlot = body.querySelector("#mk-topic-slot");
   const promptBox = body.querySelector("#mk-prompt");
+  let currentTopicValue = "";
 
   const syncPrompt = () => {
     promptBox.value = buildFlashcardsPrompt({
       subject: nameIn.value,
       code: codeIn.value,
-      topic: topicIn.value,
+      topic: currentTopicValue,
     });
   };
-  syncPrompt();
+
+  const renderTopicInput = (subjectId) => {
+    const topics = getTopicsForSubject(syllabusRows, subjectId);
+    if (topics.length) {
+      currentTopicValue = topics[0];
+      topicSlot.innerHTML = `
+        <select class="select" id="mk-topic">
+          ${topics.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("")}
+        </select>
+      `;
+      const sel = topicSlot.querySelector("#mk-topic");
+      sel.addEventListener("change", () => {
+        currentTopicValue = sel.value;
+        syncPrompt();
+      });
+    } else {
+      currentTopicValue = "";
+      topicSlot.innerHTML = `<input class="input" id="mk-topic" type="text" placeholder="e.g. Normalization" />`;
+      const inp = topicSlot.querySelector("#mk-topic");
+      inp.addEventListener("input", () => {
+        currentTopicValue = inp.value;
+        syncPrompt();
+      });
+    }
+    syncPrompt();
+  };
+
+  renderTopicInput("");
 
   subjSel.addEventListener("change", () => {
     const picked = subjects.find((s) => s.id === subjSel.value);
@@ -202,11 +250,10 @@ function renderMakeFlashcards(body, { subjects, storage, settings, container }) 
       nameIn.value = picked.name;
       codeIn.value = picked.code || "";
     }
-    syncPrompt();
+    renderTopicInput(subjSel.value);
   });
   nameIn.addEventListener("input", syncPrompt);
   codeIn.addEventListener("input", syncPrompt);
-  topicIn.addEventListener("input", syncPrompt);
 
   body.querySelector("#mk-copy").addEventListener("click", async () => {
     try {
@@ -268,7 +315,7 @@ function renderMakeFlashcards(body, { subjects, storage, settings, container }) 
           id: generateId("deck"),
           subjectId: subjSel.value,
           subjectName: nameIn.value.trim() || "General",
-          topic: topicIn.value.trim() || "Imported deck",
+          topic: currentTopicValue.trim() || "Imported deck",
           cards: cards.map((c) => ({
             id: generateId("card"),
             question: c.question,
@@ -285,6 +332,16 @@ function renderMakeFlashcards(body, { subjects, storage, settings, container }) 
 
     drawPreview();
   });
+}
+
+function renderQuizFeedback(containerEl, prefixLabel, userText, check) {
+  const bg = check.matched ? "#e8f6ee" : "#fff4e5";
+  const border = check.matched ? "#2f6f4e" : "#b86b00";
+  containerEl.innerHTML = `
+    <div style="padding: 0.75rem 0.9rem; border-radius: var(--radius-md); background: ${bg}; border: 1.5px solid ${border}; color: #1f2a22; font-weight: 500; line-height: 1.45;">
+      <strong>${escapeHtml(prefixLabel)}:</strong> "${escapeHtml(userText)}" — ${check.matched ? "Close match!" : "Review the answer above."} (${Math.round(check.score * 100)}% word match)
+    </div>
+  `;
 }
 
 function renderMixedQuiz(body, { decks }) {
@@ -325,14 +382,22 @@ function renderMixedQuiz(body, { decks }) {
       <div class="card" style="background: var(--note-${current.color}); border-color: var(--note-${current.color}-border); color: var(--note-ink); max-width: 640px; margin: 0 auto;">
         <p class="card__title" style="color: var(--note-ink);">Remaining: ${queue.length} · Known: ${known}</p>
         <h2 style="color: var(--note-ink); margin: 0.75rem 0;">${escapeHtml(current.question)}</h2>
-        ${revealed ? `<div class="notice" style="margin: 1rem 0; background: rgba(255,255,255,0.75); color: #1f2a22;"><strong>Answer:</strong> ${escapeHtml(current.answer)}</div>` : ""}
+        ${revealed ? `<div class="notice" style="margin: 1rem 0; background: #ffffff; border: 1.5px solid #2f6f4e; color: #1f2a22;"><strong>Answer:</strong> ${escapeHtml(current.answer)}</div>` : ""}
 
-        <div class="row-actions" style="margin-top: 1rem;">
+        <div class="field" style="margin-top: 0.75rem;">
+          <label class="field__label" for="qz-typed" style="color: var(--note-ink);">Type your answer</label>
+          <div class="row-actions" style="align-items: center;">
+            <input class="input" id="qz-typed" type="text" placeholder="Type your answer here..." style="flex: 1 1 200px; background: #ffffff; color: #1f2a22; border-color: rgba(31,42,34,0.35);" />
+            <button type="button" class="btn btn--primary" id="qz-check-typed">Check answer</button>
+          </div>
+        </div>
+
+        <div class="row-actions" style="margin-top: 0.75rem;">
           ${!revealed ? `<button type="button" class="btn btn--primary" id="qz-reveal">Show answer</button>` : ""}
           ${
             SpeechRec
               ? `<button type="button" class="btn" id="qz-voice">Speak answer</button>`
-              : `<span class="field__hint" style="color: var(--note-ink);">Voice mode is unavailable in this browser (no Speech Recognition API).</span>`
+              : `<span class="field__hint" style="color: #1f2a22; opacity: 0.9;">Voice mode is unavailable in this browser (no Speech Recognition API).</span>`
           }
           ${
             revealed
@@ -346,6 +411,24 @@ function renderMixedQuiz(body, { decks }) {
         <div id="qz-voice-result" style="margin-top: 0.75rem;"></div>
       </div>
     `;
+
+    const typedIn = body.querySelector("#qz-typed");
+    const checkTypedBtn = body.querySelector("#qz-check-typed");
+    const checkTypedAnswer = () => {
+      const typed = typedIn.value.trim();
+      if (!typed) return;
+      const check = matchSpokenAnswer(typed, current.answer);
+      revealed = true;
+      drawCard();
+      renderQuizFeedback(body.querySelector("#qz-voice-result"), "You typed", typed, check);
+    };
+    checkTypedBtn.addEventListener("click", checkTypedAnswer);
+    typedIn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        checkTypedAnswer();
+      }
+    });
 
     const revealBtn = body.querySelector("#qz-reveal");
     if (revealBtn) {
@@ -366,11 +449,7 @@ function renderMixedQuiz(body, { decks }) {
           const check = matchSpokenAnswer(spoken, current.answer);
           revealed = true;
           drawCard();
-          body.querySelector("#qz-voice-result").innerHTML = `
-            <div class="notice ${check.matched ? "notice--success" : "notice--warning"}">
-              You said: "${escapeHtml(spoken)}" — ${check.matched ? "Close match!" : "Review the answer above."} (${Math.round(check.score * 100)}% word match)
-            </div>
-          `;
+          renderQuizFeedback(body.querySelector("#qz-voice-result"), "You said", spoken, check);
         };
         rec.onerror = () => {
           voiceBtn.textContent = "Speak answer";

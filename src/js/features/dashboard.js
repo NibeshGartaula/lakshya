@@ -14,7 +14,6 @@
 
 import { getStorage } from "../core/storage.js";
 import { getTodayIso, formatAdDate, formatBsDate } from "../core/dates.js";
-import { getBackupStatus } from "../core/backup.js";
 import { getAttendanceSummary } from "./attendance.js";
 import { getLastQuizScore } from "./flashcards.js";
 import { getHeatmapLevel } from "./heatmap.js";
@@ -154,7 +153,6 @@ export async function renderDashboardView(container, { settings, navigate }) {
     focusSessions,
     studyRows,
     marks,
-    backupStatus,
   ] = await Promise.all([
     getAttendanceSummary(storage),
     storage.getAll("assignments"),
@@ -163,7 +161,6 @@ export async function renderDashboardView(container, { settings, navigate }) {
     storage.getAll("focusSessions"),
     storage.getAll("studyMinutesByDay"),
     storage.getAll("marks"),
-    getBackupStatus(storage),
   ]);
 
   const todayIso = getTodayIso();
@@ -197,14 +194,6 @@ export async function renderDashboardView(container, { settings, navigate }) {
   const filteredMarks = filterMarksByTimeframe(marks, activeTimeframe, todayIso);
 
   container.innerHTML = "";
-
-  if (backupStatus.needsReminder) {
-    const reminder = document.createElement("div");
-    reminder.className = "notice notice--warning";
-    reminder.style.marginBottom = "1rem";
-    reminder.innerHTML = `<strong>Backup reminder:</strong> Your study data stays only on this device. Open Settings to export a JSON backup.`;
-    container.appendChild(reminder);
-  }
 
   // Time frame selector bar
   const tfBar = document.createElement("div");
