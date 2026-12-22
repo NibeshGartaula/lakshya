@@ -1,4 +1,4 @@
-const CACHE_NAME = "lakshya-shell-v0.1.2";
+const CACHE_NAME = "lakshya-shell-v1.0.0";
 
 const SHELL_ASSETS = [
   "./",
@@ -17,6 +17,8 @@ const SHELL_ASSETS = [
   "./src/js/core/notifications.js",
   "./src/js/core/backup.js",
   "./src/js/core/ui.js",
+  "./src/js/parsers/flashcards-parser.js",
+  "./src/js/parsers/important-questions-parser.js",
   "./src/js/features/dashboard.js",
   "./src/js/features/subjects.js",
   "./src/js/features/timetable.js",
@@ -25,6 +27,16 @@ const SHELL_ASSETS = [
   "./src/js/features/syllabus.js",
   "./src/js/features/focus.js",
   "./src/js/features/heatmap.js",
+  "./src/js/features/flashcards.js",
+  "./src/js/features/important-questions.js",
+  "./src/js/features/marks.js",
+  "./src/js/features/past-papers.js",
+  "./src/js/features/gpa.js",
+  "./src/js/features/exams.js",
+  "./src/js/features/scholarships.js",
+  "./src/js/features/habits.js",
+  "./src/js/features/stats-notes.js",
+  "./src/js/features/back-exams.js",
   "./data/grading-scales.json"
 ];
 

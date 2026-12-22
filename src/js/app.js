@@ -18,9 +18,19 @@ import { renderAssignmentsView } from "./features/assignments.js";
 import { renderSyllabusView } from "./features/syllabus.js";
 import { renderFocusView } from "./features/focus.js";
 import { renderHeatmapView } from "./features/heatmap.js";
+import { renderFlashcardsView } from "./features/flashcards.js";
+import { renderImportantQuestionsView } from "./features/important-questions.js";
+import { renderMarksView } from "./features/marks.js";
+import { renderPastPapersView } from "./features/past-papers.js";
+import { renderGpaView } from "./features/gpa.js";
+import { renderExamsView } from "./features/exams.js";
+import { renderScholarshipsView } from "./features/scholarships.js";
+import { renderHabitsView } from "./features/habits.js";
+import { renderStatsNotesView } from "./features/stats-notes.js";
+import { renderBackExamsView } from "./features/back-exams.js";
 import { escapeHtml } from "./core/ui.js";
 
-const APP_VERSION = "0.1.0";
+const APP_VERSION = "1.0.0";
 
 const state = {
   route: "dashboard",
@@ -36,6 +46,16 @@ const ROUTE_TITLES = {
   syllabus: "Syllabus",
   focus: "Forest Focus Timer",
   heatmap: "Study Heatmap",
+  flashcards: "Flashcards",
+  "important-questions": "Exam Important Questions",
+  marks: "Marks Tracker",
+  "past-papers": "Past Question Papers",
+  gpa: "GPA Calculator",
+  exams: "Exam Countdown",
+  scholarships: "Scholarships & Admissions",
+  habits: "Habit Tracker",
+  stats: "Statistics & Notes",
+  "back-exams": "Back Exams",
   settings: "Settings",
 };
 
@@ -85,6 +105,10 @@ async function renderSettings(container) {
         <div class="switch-row">
           <label for="opt-reduce-motion"><strong>Reduce motion</strong><br /><span class="field__hint">Turns off short animations</span></label>
           <input type="checkbox" id="opt-reduce-motion" ${s.reduceMotion ? "checked" : ""} />
+        </div>
+        <div class="switch-row">
+          <label for="opt-back-exams"><strong>Back Exams mode</strong><br /><span class="field__hint">Turn on if you have earlier-semester back papers</span></label>
+          <input type="checkbox" id="opt-back-exams" ${s.backExamsEnabled ? "checked" : ""} />
         </div>
         <p class="card__meta" style="margin-top: 0.75rem;">Storage: <strong>${escapeHtml(getStorage().type)}</strong> · Version: <strong>v${APP_VERSION}</strong></p>
       </section>
@@ -137,6 +161,10 @@ async function renderSettings(container) {
   container.querySelector("#opt-reduce-motion").addEventListener("change", async (e) => {
     state.settings = await saveSettings({ reduceMotion: e.target.checked });
     applyThemeAndMotion(state.settings);
+  });
+
+  container.querySelector("#opt-back-exams").addEventListener("change", async (e) => {
+    state.settings = await saveSettings({ backExamsEnabled: e.target.checked });
   });
 
   container.querySelector("#opt-notif").addEventListener("change", async (e) => {
@@ -197,7 +225,13 @@ async function navigate(route) {
   updateNavActive(route);
   document.getElementById("page-title").textContent = ROUTE_TITLES[route] || "Lakshya";
 
-  const ctx = { settings: state.settings, navigate };
+  const ctx = {
+    settings: state.settings,
+    navigate,
+    onSettingsChange: (next) => {
+      state.settings = next;
+    },
+  };
 
   switch (route) {
     case "dashboard":
@@ -224,18 +258,41 @@ async function navigate(route) {
     case "heatmap":
       await renderHeatmapView(main, ctx);
       break;
+    case "flashcards":
+      await renderFlashcardsView(main, ctx);
+      break;
+    case "important-questions":
+      await renderImportantQuestionsView(main, ctx);
+      break;
+    case "marks":
+      await renderMarksView(main, ctx);
+      break;
+    case "past-papers":
+      await renderPastPapersView(main, ctx);
+      break;
+    case "gpa":
+      await renderGpaView(main, ctx);
+      break;
+    case "exams":
+      await renderExamsView(main, ctx);
+      break;
+    case "scholarships":
+      await renderScholarshipsView(main, ctx);
+      break;
+    case "habits":
+      await renderHabitsView(main, ctx);
+      break;
+    case "stats":
+      await renderStatsNotesView(main, ctx);
+      break;
+    case "back-exams":
+      await renderBackExamsView(main, ctx);
+      break;
     case "settings":
       await renderSettings(main);
       break;
     default:
-      main.innerHTML = `
-        <div class="empty-state">
-          <h2>${escapeHtml(route.charAt(0).toUpperCase() + route.slice(1))} is coming next</h2>
-          <p>We are building each feature step by step in order.</p>
-          <button type="button" class="btn btn--primary" id="btn-back-home">Back to dashboard</button>
-        </div>
-      `;
-      main.querySelector("#btn-back-home").addEventListener("click", () => navigate("dashboard"));
+      await renderDashboardView(main, ctx);
       break;
   }
 }

@@ -2,7 +2,8 @@
 
 A free, open source, offline-first student study Progressive Web App (PWA) built for students in Nepal, India, and beyond.
 
-> **Version:** 0.1.0 (in development)
+> **Version:** 1.0.0
+> **Author:** Nibesh Gartaula
 > **Privacy promise:** No server, no database server, no tracking, no ads, and no analytics. All student data stays on your device in IndexedDB or localStorage.
 
 ## Features
@@ -55,8 +56,12 @@ Then open `http://localhost:8000` in your browser.
 Open **Settings → Backup & Restore** to export your data as a single `.json` file. To restore, choose **Import backup** and select that file. Lakshya validates the file and asks for confirmation before replacing existing device data.
 
 ## Credits and licences
-- Code: [MIT License](LICENSE).
-- Audio, fonts, and any optional offline libraries (PDF/Word parsers) will be listed here with their exact sources and licences when added.
+- Code: [MIT License](LICENSE) — Copyright (c) 2026 Nibesh Gartaula.
+- Calm ambient audio: synthesized offline via the browser Web Audio API (no third-party audio files bundled).
+- Icons: original inline SVG icons (`assets/icons/icon-192.svg`, `assets/icons/icon-512.svg`).
+- Fonts: system UI font stack (no external font downloads).
+- Offline Nepali BS calendar lookup table (`src/js/core/dates.js`): 2000–2090 BS open Nepali calendar table (years 2091–2100 BS pending official verification).
+- Grading scales (`data/grading-scales.json`): all marked `verified: false` pending verification against official board/university sources.
 
 ## Note on past papers
 No copyrighted past question papers are included in this repository. Students add their own images and PDFs locally on their devices.

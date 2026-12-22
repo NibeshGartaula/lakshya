@@ -9,6 +9,7 @@ import { getTodayIso, formatAdDate, formatBsDate } from "../core/dates.js";
 import { getBackupStatus } from "../core/backup.js";
 import { getTodayPeriods } from "./timetable.js";
 import { getAttendanceSummary } from "./attendance.js";
+import { getLastQuizScore } from "./flashcards.js";
 import { escapeHtml, formatPercent } from "../core/ui.js";
 
 function computeStreak(studyRows, todayIso = getTodayIso()) {
@@ -39,6 +40,12 @@ export async function renderDashboardView(container, { settings, navigate }) {
     exams,
     focusSessions,
     studyRows,
+    scholarships,
+    habits,
+    marks,
+    papers,
+    notes,
+    backSubjects,
     backupStatus,
   ] = await Promise.all([
     listSubjects(storage),
@@ -49,6 +56,12 @@ export async function renderDashboardView(container, { settings, navigate }) {
     storage.getAll("exams"),
     storage.getAll("focusSessions"),
     storage.getAll("studyMinutesByDay"),
+    storage.getAll("scholarships"),
+    storage.getAll("habits"),
+    storage.getAll("marks"),
+    storage.getAll("pastPapers"),
+    storage.getAll("notes"),
+    storage.getAll("backSubjects"),
     getBackupStatus(storage),
   ]);
 
@@ -78,6 +91,7 @@ export async function renderDashboardView(container, { settings, navigate }) {
     .sort((a, b) => String(a.date || a.windowStart).localeCompare(String(b.date || b.windowStart)))[0];
 
   const streak = computeStreak(studyRows, todayIso);
+  const quizScore = getLastQuizScore();
 
   container.innerHTML = "";
 
@@ -108,7 +122,6 @@ export async function renderDashboardView(container, { settings, navigate }) {
             ? `Need ${attendance.overall.needToAttend} more to reach 80%.`
             : `Can still miss ${attendance.overall.canMiss}.`,
       route: "attendance",
-      badgeClass: attendance.overall.behind ? "badge--danger" : "",
     },
     {
       title: "Syllabus completion",
@@ -140,20 +153,20 @@ export async function renderDashboardView(container, { settings, navigate }) {
     },
     {
       title: "Quiz score",
-      value: "—",
-      meta: "Play a flashcard or question quiz to see your score.",
+      value: quizScore === null ? "—" : `${quizScore}%`,
+      meta: "Flashcards & spaced-repetition quiz.",
       route: "flashcards",
     },
     {
       title: "Forest",
       value: `${focusSessions.length} trees`,
-      meta: "Completed focus sessions grow your island.",
+      meta: "Pomodoro & free focus timer.",
       route: "focus",
     },
     {
       title: "Study streak",
       value: `${streak} day${streak === 1 ? "" : "s"}`,
-      meta: "Consecutive days with study time logged.",
+      meta: "View GitHub-style study heatmap.",
       route: "heatmap",
     },
     {
@@ -165,12 +178,65 @@ export async function renderDashboardView(container, { settings, navigate }) {
       route: "assignments",
     },
     {
+      title: "Important Questions",
+      value: "Bank",
+      meta: "Exam question bank & AI prompt builder.",
+      route: "important-questions",
+    },
+    {
+      title: "Marks tracker",
+      value: String(marks.length),
+      meta: "Test results & SVG progress graphs.",
+      route: "marks",
+    },
+    {
+      title: "Past papers",
+      value: String(papers.length),
+      meta: "Offline images and PDFs you add.",
+      route: "past-papers",
+    },
+    {
+      title: "GPA calculator",
+      value: "Calc",
+      meta: "NEB, TU, PU, CBSE, and UGC scales.",
+      route: "gpa",
+    },
+    {
+      title: "Scholarships",
+      value: String(scholarships.length),
+      meta: "Admission, funding & document checklist.",
+      route: "scholarships",
+    },
+    {
+      title: "Habits",
+      value: String(habits.length),
+      meta: "Simple daily habit ticks.",
+      route: "habits",
+    },
+    {
+      title: "Stats & notes",
+      value: `${notes.length} notes`,
+      meta: "Weekly study hours by subject.",
+      route: "stats",
+    },
+    {
       title: "Subjects",
       value: String(subjects.length),
       meta: subjects.length ? "Shared across every feature." : "Add your subjects once.",
       route: "subjects",
     },
   ];
+
+  // Back Exams shortcut stays hidden when turned off (Section 7.14)
+  if (settings.backExamsEnabled) {
+    const activeBackCount = backSubjects.filter((b) => !b.cleared).length;
+    cards.push({
+      title: "Back Exams",
+      value: String(activeBackCount),
+      meta: "Separate list for earlier-semester back papers.",
+      route: "back-exams",
+    });
+  }
 
   const grid = document.createElement("div");
   grid.className = "dashboard-grid";
