@@ -14,6 +14,10 @@ import { renderDashboardView } from "./features/dashboard.js";
 import { renderSubjectsView } from "./features/subjects.js";
 import { renderTimetableView } from "./features/timetable.js";
 import { renderAttendanceView } from "./features/attendance.js";
+import { renderAssignmentsView } from "./features/assignments.js";
+import { renderSyllabusView } from "./features/syllabus.js";
+import { renderFocusView } from "./features/focus.js";
+import { renderHeatmapView } from "./features/heatmap.js";
 import { escapeHtml } from "./core/ui.js";
 
 const APP_VERSION = "0.1.0";
@@ -28,6 +32,10 @@ const ROUTE_TITLES = {
   subjects: "Subjects",
   timetable: "Timetable",
   attendance: "Attendance",
+  assignments: "Assignments",
+  syllabus: "Syllabus",
+  focus: "Forest Focus Timer",
+  heatmap: "Study Heatmap",
   settings: "Settings",
 };
 
@@ -203,6 +211,18 @@ async function navigate(route) {
       break;
     case "attendance":
       await renderAttendanceView(main, ctx);
+      break;
+    case "assignments":
+      await renderAssignmentsView(main, ctx);
+      break;
+    case "syllabus":
+      await renderSyllabusView(main, ctx);
+      break;
+    case "focus":
+      await renderFocusView(main, ctx);
+      break;
+    case "heatmap":
+      await renderHeatmapView(main, ctx);
       break;
     case "settings":
       await renderSettings(main);
