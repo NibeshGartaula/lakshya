@@ -30,21 +30,33 @@ test("buildForestSvg grows one tree per session without capping at 30", () => {
   assert.equal(shadows40, 40);
 });
 
-test("lookupGradeByGpa maps direct GPA values to letter grades on NEB scale", () => {
+test("lookupGradeByGpa maps direct GPA values to official NEB/SEE GPA bands", () => {
   assert.equal(lookupGradeByGpa(nebScale, 4.0)?.grade, "A+");
+  assert.equal(lookupGradeByGpa(nebScale, 3.61)?.grade, "A+");
   assert.equal(lookupGradeByGpa(nebScale, 3.6)?.grade, "A");
+  assert.equal(lookupGradeByGpa(nebScale, 3.21)?.grade, "A");
   assert.equal(lookupGradeByGpa(nebScale, 3.2)?.grade, "B+");
-  assert.equal(lookupGradeByGpa(nebScale, 3.01)?.grade, "B");
+  assert.equal(lookupGradeByGpa(nebScale, 3.01)?.grade, "B+");
+  assert.equal(lookupGradeByGpa(nebScale, 2.81)?.grade, "B+");
+  assert.equal(lookupGradeByGpa(nebScale, 2.8)?.grade, "B");
+  assert.equal(lookupGradeByGpa(nebScale, 2.41)?.grade, "B");
+  assert.equal(lookupGradeByGpa(nebScale, 2.01)?.grade, "C+");
+  assert.equal(lookupGradeByGpa(nebScale, 1.61)?.grade, "C");
+  assert.equal(lookupGradeByGpa(nebScale, 1.21)?.grade, "D");
   assert.equal(lookupGradeByGpa(nebScale, 0)?.grade, "NG");
   assert.equal(lookupGradeByGpa(nebScale, 4.5), null);
 });
 
 test("lookupGradeByGpa respects explicit gpaMin/gpaMax ranges on TU FoM scale", () => {
   assert.equal(lookupGradeByGpa(tuFomScale, 4.0)?.grade, "A");
-  assert.equal(lookupGradeByGpa(tuFomScale, 3.8)?.grade, "A-");
-  assert.equal(lookupGradeByGpa(tuFomScale, 3.5)?.grade, "B+");
+  assert.equal(lookupGradeByGpa(tuFomScale, 3.95)?.grade, "A-");
+  assert.equal(lookupGradeByGpa(tuFomScale, 3.7)?.grade, "A-");
+  assert.equal(lookupGradeByGpa(tuFomScale, 3.65)?.grade, "B+");
+  assert.equal(lookupGradeByGpa(tuFomScale, 3.3)?.grade, "B+");
+  assert.equal(lookupGradeByGpa(tuFomScale, 3.25)?.grade, "B");
   assert.equal(lookupGradeByGpa(tuFomScale, 3.01)?.grade, "B");
   assert.equal(lookupGradeByGpa(tuFomScale, 2.75)?.grade, "B-");
+  assert.equal(lookupGradeByGpa(tuFomScale, 2.5)?.grade, "F");
   assert.equal(lookupGradeByGpa(tuFomScale, 0)?.grade, "F");
 });
 
@@ -58,7 +70,7 @@ test("calculateWeightedGpa populates matching letter grade in direct GPA mode", 
   );
   assert.equal(res.results.length, 2);
   assert.equal(res.results[0].grade, "A+");
-  assert.equal(res.results[1].grade, "B");
+  assert.equal(res.results[1].grade, "B+");
   assert.equal(res.finalGpa, 3.51);
-  assert.equal(res.finalGrade, "B+");
+  assert.equal(res.finalGrade, "A");
 });

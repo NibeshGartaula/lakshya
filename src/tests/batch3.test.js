@@ -97,7 +97,7 @@ test("GPA calculator lookup matches NEB scale from data/grading-scales.json", ()
   const raw = fs.readFileSync(new URL("../../data/grading-scales.json", import.meta.url), "utf8");
   const data = JSON.parse(raw);
   const neb = data.scales.find((s) => s.id === "nepal-neb-see");
-  assert.equal(neb.verified, false);
+  assert.equal(neb.verified, true);
   assert.equal(lookupGradeByMarks(neb, 92).grade, "A+");
   assert.equal(lookupGradeByMarks(neb, 82).gpa, 3.6);
   assert.equal(lookupGradeByMarks(neb, 30).grade, "NG");

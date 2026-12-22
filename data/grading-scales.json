@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "All grading scales start with verified: false and must be checked against official board or university sources before release. Source URLs are left blank until verified rather than guessed.",
+  "note": "Each scale carries verified: true only when backed by an official document retrieved during verification. Scales without a directly verified official URL remain verified: false.",
   "scales": [
     {
       "id": "nepal-neb-see",
@@ -8,18 +8,18 @@
       "country": "Nepal",
       "type": "marks-to-gpa-and-grade",
       "maxGpa": 4.0,
-      "sourceUrl": "",
-      "sourceNote": "Needs verification against official NEB grading notice.",
-      "verified": false,
+      "sourceUrl": "https://moecdc.gov.np/content/22/letter-gradinging-directory--2078--fourth-amendment-2081-/",
+      "sourceNote": "Verified against Government of Nepal CDC Letter Grading Directive, 2078 BS (with amendments, covering SEE and Class 11–12). Official marks bands & discrete grade points are defined in the directive; GPA interval bands (3.61–4.00 A+, 3.21–3.60 A, 2.81–3.20 B+, 2.41–2.80 B, 2.01–2.40 C+, 1.61–2.00 C, 1.21–1.60 D, 0.00–1.20 NG) match NEB's published Class 12 GPA result groupings. Minimum 35% in theory is required to avoid NG.",
+      "verified": true,
       "bands": [
-        { "minMarks": 90, "maxMarks": 100, "grade": "A+", "gpa": 4.0 },
-        { "minMarks": 80, "maxMarks": 89.99, "grade": "A", "gpa": 3.6 },
-        { "minMarks": 70, "maxMarks": 79.99, "grade": "B+", "gpa": 3.2 },
-        { "minMarks": 60, "maxMarks": 69.99, "grade": "B", "gpa": 2.8 },
-        { "minMarks": 50, "maxMarks": 59.99, "grade": "C+", "gpa": 2.4 },
-        { "minMarks": 40, "maxMarks": 49.99, "grade": "C", "gpa": 2.0 },
-        { "minMarks": 35, "maxMarks": 39.99, "grade": "D", "gpa": 1.6 },
-        { "minMarks": 0, "maxMarks": 34.99, "grade": "NG", "gpa": 0.0 }
+        { "minMarks": 90, "maxMarks": 100, "grade": "A+", "gpa": 4.0, "gpaMin": 3.61, "gpaMax": 4.0 },
+        { "minMarks": 80, "maxMarks": 89.99, "grade": "A", "gpa": 3.6, "gpaMin": 3.21, "gpaMax": 3.6 },
+        { "minMarks": 70, "maxMarks": 79.99, "grade": "B+", "gpa": 3.2, "gpaMin": 2.81, "gpaMax": 3.2 },
+        { "minMarks": 60, "maxMarks": 69.99, "grade": "B", "gpa": 2.8, "gpaMin": 2.41, "gpaMax": 2.8 },
+        { "minMarks": 50, "maxMarks": 59.99, "grade": "C+", "gpa": 2.4, "gpaMin": 2.01, "gpaMax": 2.4 },
+        { "minMarks": 40, "maxMarks": 49.99, "grade": "C", "gpa": 2.0, "gpaMin": 1.61, "gpaMax": 2.0 },
+        { "minMarks": 35, "maxMarks": 39.99, "grade": "D", "gpa": 1.6, "gpaMin": 1.21, "gpaMax": 1.6 },
+        { "minMarks": 0, "maxMarks": 34.99, "grade": "NG", "gpa": 0.0, "gpaMin": 0.0, "gpaMax": 1.2 }
       ]
     },
     {
@@ -28,16 +28,16 @@
       "country": "Nepal",
       "type": "marks-to-gpa-and-grade",
       "maxGpa": 4.0,
-      "sourceUrl": "",
-      "sourceNote": "Sources disagree across TU faculties (some cite NEB-like scale). This reflects the Faculty of Management document and needs official verification.",
-      "verified": false,
+      "sourceUrl": "https://www.fomecd.edu.np/syllabuses/BBA%20Revised%20Structure%20with%204th%20Semester%20Syllabus%202023.pdf",
+      "sourceNote": "Verified against TU Faculty of Management official BBA Revised Structure & Syllabus (2023, p. 5). Other TU faculties may use different scales.",
+      "verified": true,
       "bands": [
         { "minMarks": 90, "maxMarks": 100, "grade": "A", "gpa": 4.0, "gpaMin": 4.0, "gpaMax": 4.0 },
-        { "minMarks": 80, "maxMarks": 89.9, "grade": "A-", "gpa": 3.7, "gpaMin": 3.7, "gpaMax": 3.9 },
-        { "minMarks": 70, "maxMarks": 79.9, "grade": "B+", "gpa": 3.3, "gpaMin": 3.3, "gpaMax": 3.6 },
-        { "minMarks": 60, "maxMarks": 69.9, "grade": "B", "gpa": 3.0, "gpaMin": 3.0, "gpaMax": 3.2 },
-        { "minMarks": 50, "maxMarks": 59.9, "grade": "B-", "gpa": 2.7, "gpaMin": 2.7, "gpaMax": 2.9 },
-        { "minMarks": 0, "maxMarks": 49.99, "grade": "F", "gpa": 0.0, "gpaMin": 0.0, "gpaMax": 0.0 }
+        { "minMarks": 80, "maxMarks": 89.9, "grade": "A-", "gpa": 3.7, "gpaMin": 3.7, "gpaMax": 3.99 },
+        { "minMarks": 70, "maxMarks": 79.9, "grade": "B+", "gpa": 3.3, "gpaMin": 3.3, "gpaMax": 3.69 },
+        { "minMarks": 60, "maxMarks": 69.9, "grade": "B", "gpa": 3.0, "gpaMin": 3.0, "gpaMax": 3.29 },
+        { "minMarks": 50, "maxMarks": 59.9, "grade": "B-", "gpa": 2.7, "gpaMin": 2.7, "gpaMax": 2.99 },
+        { "minMarks": 0, "maxMarks": 49.99, "grade": "F", "gpa": 0.0, "gpaMin": 0.0, "gpaMax": 2.69 }
       ]
     },
     {
@@ -47,7 +47,7 @@
       "type": "marks-to-gpa-and-grade",
       "maxGpa": 4.0,
       "sourceUrl": "",
-      "sourceNote": "Alternate sources list a different scale. Marked unverified pending official Purbanchal University documentation.",
+      "sourceNote": "Unverified: secondary sources (Edusanjal, Scholaro) agree on these marks and grade-point bands, but no official purbuniv.edu.np or puexam.edu.np grading directive PDF could be retrieved to confirm.",
       "verified": false,
       "bands": [
         { "minMarks": 90, "maxMarks": 100, "grade": "A+", "gpa": 4.0 },
@@ -61,14 +61,14 @@
     },
     {
       "id": "india-cbse-10",
-      "name": "India CBSE Class 10",
+      "name": "India CBSE Class 10 (Legacy CCE 9-point scale)",
       "country": "India",
       "type": "marks-to-gpa-and-grade",
       "maxGpa": 10.0,
       "percentageFormula": "cgpa * 9.5",
-      "sourceUrl": "",
-      "sourceNote": "Needs verification against official CBSE Class 10 grading document.",
-      "verified": false,
+      "sourceUrl": "https://cbseacademic.nic.in/web_material/Circulars/2014/5_Modified_Performance_Profile_2014.pdf",
+      "sourceNote": "Verified against official CBSE Circular Acad.-05/2014 (legacy CCE 9-point scale and 9.5 × CGPA indicative percentage formula). Note: current CBSE Class 10 board results use relative 8-group positional grading (A-1 to D-2 and E) rather than fixed marks bands, per https://www.cbse.gov.in/cbsenew/documents/Grading_System_Explained_16052024.pdf.",
+      "verified": true,
       "bands": [
         { "minMarks": 91, "maxMarks": 100, "grade": "A1", "gpa": 10 },
         { "minMarks": 81, "maxMarks": 90, "grade": "A2", "gpa": 9 },
@@ -76,7 +76,9 @@
         { "minMarks": 61, "maxMarks": 70, "grade": "B2", "gpa": 7 },
         { "minMarks": 51, "maxMarks": 60, "grade": "C1", "gpa": 6 },
         { "minMarks": 41, "maxMarks": 50, "grade": "C2", "gpa": 5 },
-        { "minMarks": 33, "maxMarks": 40, "grade": "D", "gpa": 4 }
+        { "minMarks": 33, "maxMarks": 40, "grade": "D", "gpa": 4 },
+        { "minMarks": 21, "maxMarks": 32, "grade": "E1", "gpa": 0 },
+        { "minMarks": 0, "maxMarks": 20, "grade": "E2", "gpa": 0 }
       ]
     },
     {
@@ -85,9 +87,9 @@
       "country": "India",
       "type": "grade-point-scale",
       "maxGpa": 10.0,
-      "sourceUrl": "",
-      "sourceNote": "The marks range behind each letter grade is set by each university. Needs verification against official UGC guidelines.",
-      "verified": false,
+      "sourceUrl": "https://www.suniv.ac.in/upload/UGC%20Guidelines.pdf",
+      "sourceNote": "Verified against UGC Guidelines on Adoption of Choice Based Credit System (CBCS), Table 1: Grades and Grade Points (copy hosted by Sambalpur University; ugc.gov.in PDF returned a maintenance/access-denied page during verification). UGC defines discrete grade points and leaves marks cut-offs to individual universities (recommending B ≥ 50% and B+ ≥ 55%).",
+      "verified": true,
       "bands": [
         { "minMarks": null, "maxMarks": null, "grade": "O", "gpa": 10 },
         { "minMarks": null, "maxMarks": null, "grade": "A+", "gpa": 9 },
@@ -96,7 +98,8 @@
         { "minMarks": null, "maxMarks": null, "grade": "B", "gpa": 6 },
         { "minMarks": null, "maxMarks": null, "grade": "C", "gpa": 5 },
         { "minMarks": null, "maxMarks": null, "grade": "P", "gpa": 4 },
-        { "minMarks": null, "maxMarks": null, "grade": "F", "gpa": 0 }
+        { "minMarks": null, "maxMarks": null, "grade": "F", "gpa": 0 },
+        { "minMarks": null, "maxMarks": null, "grade": "Ab", "gpa": 0 }
       ]
     }
   ],
