@@ -1,0 +1,139 @@
+:root {
+  /* App version */
+  --app-version: "0.1.0";
+
+  /* Brand & surface palette (Light: soft green & warm cream) */
+  --color-bg: #f6f3ea;
+  --color-bg-elevated: #fdfbf5;
+  --color-surface: #ffffff;
+  --color-surface-muted: #ede9dc;
+  --color-border: #d8d4c5;
+  --color-border-strong: #bdb7a3;
+
+  --color-text: #1f2a22;
+  --color-text-muted: #526157;
+  --color-text-soft: #6a786e;
+
+  --color-primary: #2f6f4e;
+  --color-primary-hover: #24583d;
+  --color-primary-soft: #e2efe7;
+  --color-primary-text: #ffffff;
+
+  --color-accent: #558b6e;
+  --color-danger: #b43c32;
+  --color-danger-soft: #fae7e5;
+  --color-warning: #9a6510;
+  --color-warning-soft: #fbf1dc;
+  --color-success: #2a7047;
+  --color-success-soft: #e0f1e6;
+
+  /* Study heatmap levels */
+  --heat-0: #ffffff;
+  --heat-1: #cce7d4;
+  --heat-2: #8bc99e;
+  --heat-3: #4aa36c;
+  --heat-4: #1f6b3e;
+
+  /* Flashcard sticky-note colours */
+  --note-yellow: #fdf3b8;
+  --note-yellow-border: #e5d26f;
+  --note-red: #fbd4cf;
+  --note-red-border: #e09c94;
+  --note-blue: #d4e8fb;
+  --note-blue-border: #8cbbe8;
+  --note-green: #d5f0dc;
+  --note-green-border: #8ec99e;
+  --note-ink: #1f2a22;
+
+  /* Typography (offline system stack) */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  /* Radius */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.125rem;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(31, 42, 34, 0.06);
+  --shadow-md: 0 6px 18px rgba(31, 42, 34, 0.08);
+
+  /* Touch target & motion */
+  --tap-min: 44px;
+  --nav-bottom-height: 64px;
+  --nav-rail-width: 76px;
+  --sidebar-width: 248px;
+  --transition-fast: 150ms ease;
+  --transition-normal: 220ms ease;
+
+  /* Focus ring */
+  --focus-ring: 0 0 0 3px rgba(47, 111, 78, 0.4);
+}
+
+/* Calm dark mode */
+[data-theme="dark"] {
+  --color-bg: #151c17;
+  --color-bg-elevated: #1b241d;
+  --color-surface: #212c24;
+  --color-surface-muted: #2a372e;
+  --color-border: #344439;
+  --color-border-strong: #465a4c;
+
+  --color-text: #eef2ec;
+  --color-text-muted: #b7c3b8;
+  --color-text-soft: #96a498;
+
+  --color-primary: #63b084;
+  --color-primary-hover: #7bc198;
+  --color-primary-soft: #243b2e;
+  --color-primary-text: #0f1712;
+
+  --color-accent: #7ec29a;
+  --color-danger: #e47d74;
+  --color-danger-soft: #3a2321;
+  --color-warning: #e6b85c;
+  --color-warning-soft: #382f1b;
+  --color-success: #6ec48d;
+  --color-success-soft: #1e3526;
+
+  --heat-0: #2a372e;
+  --heat-1: #234932;
+  --heat-2: #2e6945;
+  --heat-3: #3f915d;
+  --heat-4: #63c485;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 3px rgba(99, 176, 132, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0ms;
+    --transition-normal: 0ms;
+  }
+}
+
+[data-reduce-motion="true"] {
+  --transition-fast: 0ms;
+  --transition-normal: 0ms;
+}
