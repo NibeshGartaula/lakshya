@@ -2,7 +2,7 @@
  * Forest focus timer (Section 7.2).
  * - Pomodoro (25/5) and Free mode (custom minutes).
  * - Subject picker includes active back subjects so study time counts in stats, heatmap, and forest.
- * - Calm repeating ambient audio synthesized offline via Web Audio API (no copyrighted files needed).
+ * - Smooth, pleasant calm ambient audio generated offline via Web Audio API with volume control.
  * - Saves startedAt timestamp so elapsed time survives screen off / background tabs.
  * - Requests Screen Wake Lock while running and re-requests on visibilitychange.
  */
@@ -10,6 +10,7 @@
 import { generateId, getStorage } from "../core/storage.js";
 import { listSubjectsForStudy } from "../core/subjects.js";
 import { getTodayIso } from "../core/dates.js";
+import { buildForestSvg } from "../core/forest-svg.js";
 import { escapeHtml } from "../core/ui.js";
 
 export const POMODORO_STUDY_MIN = 25;
@@ -19,6 +20,7 @@ const TIMER_KEY = "lakshya-active-timer";
 let tickInterval = null;
 let wakeLockSentinel = null;
 let audioCtx = null;
+let masterGain = null;
 let audioStopFn = null;
 
 /**
@@ -92,43 +94,135 @@ function stopCalmAudio() {
   }
 }
 
-function startCalmAudio(kind) {
+function setCalmAudioVolume(volume01) {
+  if (masterGain && audioCtx) {
+    const v = Math.max(0, Math.min(1, Number(volume01) || 0));
+    masterGain.gain.setTargetAtTime(v * 0.45, audioCtx.currentTime, 0.15);
+  }
+}
+
+/**
+ * Create a smooth pink-noise buffer (much softer and warmer than white noise).
+ */
+function createPinkNoiseBuffer(ctx, seconds = 4) {
+  const length = ctx.sampleRate * seconds;
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const out = buffer.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + white * 0.0555179;
+    b1 = 0.99332 * b1 + white * 0.0750759;
+    b2 = 0.96900 * b2 + white * 0.1538520;
+    b3 = 0.86650 * b3 + white * 0.3104856;
+    b4 = 0.55000 * b4 + white * 0.5329522;
+    b5 = -0.7616 * b5 - white * 0.0168980;
+    out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.045;
+    b6 = white * 0.115926;
+  }
+  return buffer;
+}
+
+function startCalmAudio(kind, volume01 = 0.6) {
   stopCalmAudio();
   if (typeof AudioContext === "undefined" && typeof webkitAudioContext === "undefined") return;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!audioCtx) audioCtx = new Ctx();
   if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
 
-  const bufferSize = audioCtx.sampleRate * 2;
-  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-  const data = buffer.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < bufferSize; i += 1) {
-    const white = Math.random() * 2 - 1;
-    last = (last + 0.02 * white) / 1.02;
-    data[i] = kind === "rain" ? white * 0.15 : last * 0.9;
+  masterGain = audioCtx.createGain();
+  masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+  masterGain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume01 * 0.45), audioCtx.currentTime + 0.8);
+  masterGain.connect(audioCtx.destination);
+
+  const stoppers = [];
+
+  if (kind === "rain" || kind === "forest") {
+    const src = audioCtx.createBufferSource();
+    src.buffer = createPinkNoiseBuffer(audioCtx, 4);
+    src.loop = true;
+
+    const lowpass = audioCtx.createBiquadFilter();
+    lowpass.type = "lowpass";
+    lowpass.frequency.value = kind === "rain" ? 950 : 420;
+    lowpass.Q.value = 0.6;
+
+    // Very gentle slow breathing LFO on filter cutoff
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    lfo.frequency.value = kind === "rain" ? 0.08 : 0.05;
+    lfoGain.gain.value = kind === "rain" ? 180 : 120;
+    lfo.connect(lfoGain);
+    lfoGain.connect(lowpass.frequency);
+
+    src.connect(lowpass);
+    lowpass.connect(masterGain);
+    src.start();
+    lfo.start();
+
+    stoppers.push(() => {
+      src.stop();
+      lfo.stop();
+      src.disconnect();
+      lfo.disconnect();
+    });
+  } else {
+    // Warm ambient chord tones ("music" or "birds" gentle pad)
+    const freqs = kind === "birds" ? [261.63, 329.63, 392.0] : [174.61, 220.0, 261.63, 329.63];
+    const padFilter = audioCtx.createBiquadFilter();
+    padFilter.type = "lowpass";
+    padFilter.frequency.value = kind === "birds" ? 720 : 540;
+    padFilter.connect(masterGain);
+
+    for (let i = 0; i < freqs.length; i += 1) {
+      const osc = audioCtx.createOscillator();
+      osc.type = i % 2 === 0 ? "sine" : "triangle";
+      osc.frequency.value = freqs[i];
+      osc.detune.value = (i - 1) * 3;
+      const g = audioCtx.createGain();
+      g.gain.value = 0.14 / freqs.length;
+      osc.connect(g);
+      g.connect(padFilter);
+      osc.start();
+      stoppers.push(() => {
+        osc.stop();
+        osc.disconnect();
+      });
+    }
+
+    if (kind === "birds") {
+      // Soft occasional delicate bird-like chime notes
+      const chirpTimer = setInterval(() => {
+        if (!audioCtx || audioCtx.state !== "running") return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const base = 1100 + Math.random() * 550;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.18, now + 0.09);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.035, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      }, 3200);
+      stoppers.push(() => clearInterval(chirpTimer));
+    }
   }
 
-  const noise = audioCtx.createBufferSource();
-  noise.buffer = buffer;
-  noise.loop = true;
-
-  const filter = audioCtx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = kind === "rain" ? 1200 : kind === "forest" ? 500 : kind === "birds" ? 1600 : 320;
-
-  const gain = audioCtx.createGain();
-  gain.gain.value = kind === "music" ? 0.08 : 0.06;
-
-  noise.connect(filter);
-  filter.connect(gain);
-  gain.connect(audioCtx.destination);
-  noise.start();
-
   audioStopFn = () => {
+    for (const fn of stoppers) {
+      try {
+        fn();
+      } catch {
+        // ignore
+      }
+    }
     try {
-      noise.stop();
-      noise.disconnect();
+      masterGain?.disconnect();
     } catch {
       // ignore
     }
@@ -158,28 +252,6 @@ async function logCompletedSession({ subjectId, minutes }, storage = getStorage(
   });
 }
 
-function buildForestSvg(sessionsCount) {
-  const capped = Math.min(30, sessionsCount);
-  let trees = "";
-  for (let i = 0; i < capped; i += 1) {
-    const col = i % 10;
-    const row = Math.floor(i / 10);
-    const x = 30 + col * 32 + (row % 2) * 10;
-    const y = 62 + row * 24;
-    trees += `
-      <rect x="${x - 2}" y="${y}" width="4" height="10" fill="#6d4c3d" />
-      <circle cx="${x}" cy="${y - 4}" r="10" fill="${i % 2 === 0 ? "#2f6f4e" : "#4aa36c"}" />
-    `;
-  }
-  return `
-    <svg viewBox="0 0 360 130" width="100%" height="130" role="img" aria-label="Study forest island with ${sessionsCount} trees">
-      <rect x="0" y="0" width="360" height="130" rx="16" fill="var(--color-primary-soft)" />
-      <ellipse cx="180" cy="96" rx="160" ry="26" fill="#cde3d2" />
-      ${trees || `<text x="180" y="72" text-anchor="middle" fill="var(--color-text-muted)" font-size="13">Finish a focus session to plant your first tree</text>`}
-    </svg>
-  `;
-}
-
 export async function renderFocusView(container, { settings }) {
   const storage = getStorage();
   const [subjects, sessions] = await Promise.all([
@@ -193,10 +265,12 @@ export async function renderFocusView(container, { settings }) {
     durationSec: POMODORO_STUDY_MIN * 60,
     subjectId: subjects[0]?.id || "",
     soundOn: false,
-    soundKind: "forest",
+    soundKind: "rain",
+    volume: 0.6,
     running: false,
     startedAtMs: null,
   };
+  if (typeof active.volume !== "number") active.volume = 0.6;
 
   const wakeSupported = typeof navigator !== "undefined" && "wakeLock" in navigator;
 
@@ -223,16 +297,22 @@ export async function renderFocusView(container, { settings }) {
         </div>
 
         <div class="switch-row" style="text-align: left;">
-          <label for="focus-sound-toggle"><strong>Calm background audio</strong><br /><span class="field__hint">Generated offline with Web Audio API</span></label>
+          <label for="focus-sound-toggle"><strong>Calm background sound</strong><br /><span class="field__hint">Smooth offline audio via Web Audio API</span></label>
           <input type="checkbox" id="focus-sound-toggle" ${active.soundOn ? "checked" : ""} />
         </div>
+
         <div class="field" style="text-align: left;">
           <select class="select" id="focus-sound-kind" aria-label="Calm sound choice">
-            <option value="forest" ${active.soundKind === "forest" ? "selected" : ""}>Forest sounds</option>
-            <option value="rain" ${active.soundKind === "rain" ? "selected" : ""}>Rain</option>
-            <option value="birds" ${active.soundKind === "birds" ? "selected" : ""}>Birds</option>
-            <option value="music" ${active.soundKind === "music" ? "selected" : ""}>Soft calm music</option>
+            <option value="rain" ${active.soundKind === "rain" ? "selected" : ""}>Soft rain</option>
+            <option value="forest" ${active.soundKind === "forest" ? "selected" : ""}>Forest breeze</option>
+            <option value="birds" ${active.soundKind === "birds" ? "selected" : ""}>Morning pad & birds</option>
+            <option value="music" ${active.soundKind === "music" ? "selected" : ""}>Gentle ambient tones</option>
           </select>
+        </div>
+
+        <div class="field" style="text-align: left;">
+          <label class="field__label" for="focus-volume">Volume (<span id="focus-vol-label">${Math.round(active.volume * 100)}%</span>)</label>
+          <input id="focus-volume" type="range" min="0" max="100" value="${Math.round(active.volume * 100)}" style="width: 100%; accent-color: var(--color-primary);" />
         </div>
 
         <div class="row-actions" style="justify-content: center; margin-top: 1rem;">
@@ -248,8 +328,8 @@ export async function renderFocusView(container, { settings }) {
       </section>
 
       <section class="card">
-        <h2>Your Forest (${sessions.length} trees)</h2>
-        <p class="card__meta">Every finished session plants a tree on your island. Studying daily builds a thick forest.</p>
+        <h2>Your Forest (${sessions.length} tree${sessions.length === 1 ? "" : "s"})</h2>
+        <p class="card__meta">Every finished focus session plants a new tree on your island. Keep going to grow a lush forest.</p>
         ${buildForestSvg(sessions.length)}
       </section>
     </div>
@@ -261,6 +341,8 @@ export async function renderFocusView(container, { settings }) {
   const subjectEl = container.querySelector("#focus-subject");
   const soundToggle = container.querySelector("#focus-sound-toggle");
   const soundKind = container.querySelector("#focus-sound-kind");
+  const volInput = container.querySelector("#focus-volume");
+  const volLabel = container.querySelector("#focus-vol-label");
 
   function clearTicker() {
     if (tickInterval) {
@@ -350,14 +432,21 @@ export async function renderFocusView(container, { settings }) {
   soundToggle.addEventListener("change", () => {
     active.soundOn = soundToggle.checked;
     saveActiveTimer(active);
-    if (active.running && active.soundOn) startCalmAudio(active.soundKind);
+    if (active.soundOn) startCalmAudio(active.soundKind, active.volume);
     else stopCalmAudio();
   });
 
   soundKind.addEventListener("change", () => {
     active.soundKind = soundKind.value;
     saveActiveTimer(active);
-    if (active.running && active.soundOn) startCalmAudio(active.soundKind);
+    if (active.soundOn) startCalmAudio(active.soundKind, active.volume);
+  });
+
+  volInput.addEventListener("input", () => {
+    active.volume = Number(volInput.value) / 100;
+    volLabel.textContent = `${Math.round(active.volume * 100)}%`;
+    saveActiveTimer(active);
+    setCalmAudioVolume(active.volume);
   });
 
   container.querySelector("#focus-start").addEventListener("click", async () => {
@@ -365,7 +454,7 @@ export async function renderFocusView(container, { settings }) {
     active.running = true;
     active.startedAtMs = Date.now();
     saveActiveTimer(active);
-    if (active.soundOn) startCalmAudio(active.soundKind);
+    if (active.soundOn) startCalmAudio(active.soundKind, active.volume);
     await requestWakeLock();
     startTicker();
     container.querySelector("#focus-start").textContent = "Running...";

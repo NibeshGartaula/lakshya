@@ -37,6 +37,38 @@ export function lookupGradeByLabel(scale, label) {
 }
 
 /**
+ * Find the matching letter grade band for a numeric GPA on the selected scale.
+ * Prefers explicit gpaMin/gpaMax ranges (e.g. TU FoM), otherwise picks the
+ * highest band whose gpa <= input GPA (with a small floating-point tolerance).
+ */
+export function lookupGradeByGpa(scale, gpaValue) {
+  const num = Number(gpaValue);
+  const maxGpa = Number(scale?.maxGpa) || 4.0;
+  if (!Number.isFinite(num) || num < 0 || num > maxGpa || !scale?.bands?.length) return null;
+
+  const eps = 1e-9;
+  const bands = [...scale.bands].sort((a, b) => Number(b.gpa) - Number(a.gpa));
+
+  // 1. Check explicit ranges if the scale defines gpaMin / gpaMax
+  for (const band of bands) {
+    if (band.gpaMin !== undefined && band.gpaMax !== undefined && band.gpaMin !== null && band.gpaMax !== null) {
+      if (num >= Number(band.gpaMin) - eps && num <= Number(band.gpaMax) + eps) {
+        return band;
+      }
+    }
+  }
+
+  // 2. Fallback: exact match or highest band whose base GPA is <= input
+  for (const band of bands) {
+    if (num >= Number(band.gpa) - eps) {
+      return band;
+    }
+  }
+
+  return bands[bands.length - 1] || null;
+}
+
+/**
  * Pure credit-weighted GPA calculator.
  * Each row: { name, mode: "marks" | "grade" | "gpa", value, credits }
  */
@@ -67,7 +99,8 @@ export function calculateWeightedGpa(rows, scale) {
       const maxGpa = Number(scale?.maxGpa) || 4.0;
       if (!Number.isFinite(g) || g < 0 || g > maxGpa) continue;
       gpa = g;
-      grade = `${g}`;
+      const band = lookupGradeByGpa(scale, g);
+      grade = band ? band.grade : "";
     }
 
     if (gpa === null) continue;
@@ -77,7 +110,8 @@ export function calculateWeightedGpa(rows, scale) {
   }
 
   const finalGpa = totalCredits > 0 ? Math.round((weightedSum / totalCredits) * 100) / 100 : null;
-  return { finalGpa, totalCredits, results };
+  const finalGrade = finalGpa !== null ? lookupGradeByGpa(scale, finalGpa)?.grade || "" : "";
+  return { finalGpa, finalGrade, totalCredits, results };
 }
 
 let gpaRows = [
@@ -219,11 +253,19 @@ export async function renderGpaView(container) {
         scale.id === "india-cbse-10"
           ? ` · Estimated percentage: <strong>${Math.round(res.finalGpa * 9.5 * 100) / 100}%</strong> (CGPA × 9.5)`
           : "";
+      const finalGradeLabel = res.finalGrade ? ` · Grade: <strong>${escapeHtml(res.finalGrade)}</strong>` : "";
+      const rowsHtml = res.results
+        .map(
+          (r) =>
+            `<li class="list-clean__item" style="padding: 0.4rem 0.65rem;"><span>${escapeHtml(r.name)} (${r.credits} cr)</span><strong>${r.gpa.toFixed(2)}${r.grade ? ` (${escapeHtml(r.grade)})` : ""}</strong></li>`
+        )
+        .join("");
       out.innerHTML = `
         <div class="notice notice--success">
-          Final GPA: <strong>${res.finalGpa.toFixed(2)} / ${scale.maxGpa.toFixed(2)}</strong>
+          Final GPA: <strong>${res.finalGpa.toFixed(2)} / ${scale.maxGpa.toFixed(2)}</strong>${finalGradeLabel}
           (${res.totalCredits} credit hours across ${res.results.length} subject(s))${cbseNote}
         </div>
+        <ul class="list-clean" style="margin-top: 0.65rem;">${rowsHtml}</ul>
       `;
     });
   };

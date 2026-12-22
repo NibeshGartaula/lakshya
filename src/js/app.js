@@ -30,7 +30,7 @@ import { renderStatsNotesView } from "./features/stats-notes.js";
 import { renderBackExamsView } from "./features/back-exams.js";
 import { escapeHtml } from "./core/ui.js";
 
-const APP_VERSION = "1.1.0";
+const APP_VERSION = "1.2.0";
 
 const state = {
   route: "dashboard",
@@ -154,6 +154,10 @@ async function renderSettings(container) {
         <div id="backup-feedback" style="margin-top: 0.75rem;"></div>
       </section>
     </div>
+    <footer style="text-align: center; margin-top: 1.75rem; font-size: 0.78rem; color: var(--color-text-muted); line-height: 1.6;">
+      <div>Version v${APP_VERSION}</div>
+      <div>Developer: Nibesh Gartaula</div>
+    </footer>
   `;
 
   container.querySelector("#opt-nepali-date").addEventListener("change", async (e) => {

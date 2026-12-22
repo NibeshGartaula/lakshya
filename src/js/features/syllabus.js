@@ -1,10 +1,10 @@
 /**
  * Syllabus tracker with spaced revision reminders & Extra Topics section (Section 7.5).
  * - Parses pasted syllabus text into Units and comma-separated topics.
+ * - Optional photo import with lazy-loaded on-device OCR (Tesseract.js loaded only when used).
  * - Handles syllabi with no commas or strange characters gracefully.
  * - Allows editing, merging, and moving topics between units.
  * - First tick schedules revision in 6 days (5-7 days); second tick in 30 days (~1 month).
- * - Photo OCR is honestly unavailable offline without a large model/library, so paste-only is stated clearly.
  */
 
 import { generateId, getStorage } from "../core/storage.js";
@@ -106,6 +106,33 @@ export function advanceTopicRevision(topic, todayIso = getTodayIso()) {
     lastTickedDate: todayIso,
     nextRevisionDate: addDaysIso(todayIso, SECOND_REVISION_DAYS),
   };
+}
+
+const TESSERACT_CDN_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+let tesseractLoadPromise = null;
+
+function loadTesseractLazy() {
+  if (globalThis.Tesseract) return Promise.resolve(globalThis.Tesseract);
+  if (tesseractLoadPromise) return tesseractLoadPromise;
+  tesseractLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = TESSERACT_CDN_URL;
+    script.async = true;
+    script.onload = () => {
+      if (globalThis.Tesseract) {
+        resolve(globalThis.Tesseract);
+      } else {
+        tesseractLoadPromise = null;
+        reject(new Error("OCR library loaded but did not initialize."));
+      }
+    };
+    script.onerror = () => {
+      tesseractLoadPromise = null;
+      reject(new Error("Could not load the OCR library. Connect to the internet once to download it for offline use."));
+    };
+    document.head.appendChild(script);
+  });
+  return tesseractLoadPromise;
 }
 
 let activeSection = "syllabus";
@@ -215,8 +242,16 @@ export async function renderSyllabusView(container, { settings }) {
 
   body.innerHTML = `
     <section class="card" style="margin-bottom: 1rem;">
-      <h2>Paste syllabus text</h2>
-      <p class="field__hint">Photo text reading is not available offline in this plain browser version, so please paste your syllabus text below (no AI is used).</p>
+      <h2>Import syllabus (paste text or photo OCR)</h2>
+      <p class="field__hint">Paste your syllabus text directly, or choose a photo to read text on your device. The OCR library (Tesseract.js) loads only when you click the button below, so Lakshya opens fast and can work offline after first use.</p>
+      <div class="field" style="margin-top: 0.75rem; padding: 0.75rem; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface-muted);">
+        <label class="field__label" for="syl-photo-input">Photo of syllabus page (optional)</label>
+        <div class="row-actions" style="align-items: center;">
+          <input class="input" type="file" id="syl-photo-input" accept="image/*" capture="environment" style="flex: 1 1 200px;" />
+          <button type="button" class="btn" id="syl-ocr-btn">Read text from photo (OCR)</button>
+        </div>
+        <div id="syl-ocr-status" class="field__hint" style="margin-top: 0.45rem;" aria-live="polite"></div>
+      </div>
       <form id="syl-import-form">
         <div class="field">
           <label class="field__label" for="syl-subject">Subject</label>
@@ -226,7 +261,7 @@ export async function renderSyllabusView(container, { settings }) {
           </select>
         </div>
         <div class="field">
-          <label class="field__label" for="syl-text">Syllabus text</label>
+          <label class="field__label" for="syl-text">Syllabus text (edit extracted text before splitting)</label>
           <textarea class="textarea" id="syl-text" name="text" placeholder="Unit 1: Introduction\nData, Information, Database, DBMS\nUnit 2: ER Model\nEntities, Attributes, Relationships"></textarea>
         </div>
         <button type="submit" class="btn btn--primary">Split into units</button>
@@ -235,6 +270,45 @@ export async function renderSyllabusView(container, { settings }) {
 
     <div id="syl-units-wrap"></div>
   `;
+
+  const photoInput = body.querySelector("#syl-photo-input");
+  const ocrBtn = body.querySelector("#syl-ocr-btn");
+  const ocrStatus = body.querySelector("#syl-ocr-status");
+  const sylTextArea = body.querySelector("#syl-text");
+
+  ocrBtn.addEventListener("click", async () => {
+    const file = photoInput.files?.[0];
+    if (!file) {
+      ocrStatus.textContent = "Choose or take a photo of a syllabus page first.";
+      return;
+    }
+    ocrBtn.disabled = true;
+    ocrStatus.textContent = "Loading OCR library (first time requires internet)...";
+    try {
+      const Tesseract = await loadTesseractLazy();
+      ocrStatus.textContent = "Reading text from photo on your device...";
+      const result = await Tesseract.recognize(file, "eng", {
+        logger: (m) => {
+          if (m?.status === "recognizing text" && Number.isFinite(m.progress)) {
+            ocrStatus.textContent = `Reading text... ${Math.round(m.progress * 100)}%`;
+          }
+        },
+      });
+      const extracted = String(result?.data?.text || "").trim();
+      if (!extracted) {
+        ocrStatus.textContent = "No readable text found in that photo. Try a clearer, well-lit image.";
+      } else {
+        const existing = sylTextArea.value.trim();
+        sylTextArea.value = existing ? `${existing}\n${extracted}` : extracted;
+        ocrStatus.textContent = "Done! Review and edit the extracted text below, then click \"Split into units\".";
+        sylTextArea.focus();
+      }
+    } catch (err) {
+      ocrStatus.textContent = err?.message || "Could not read text from the photo. Please paste text manually.";
+    } finally {
+      ocrBtn.disabled = false;
+    }
+  });
 
   body.querySelector("#syl-import-form").addEventListener("submit", async (e) => {
     e.preventDefault();

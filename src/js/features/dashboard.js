@@ -18,6 +18,7 @@ import { getBackupStatus } from "../core/backup.js";
 import { getAttendanceSummary } from "./attendance.js";
 import { getLastQuizScore } from "./flashcards.js";
 import { getHeatmapLevel } from "./heatmap.js";
+import { buildForestSvg } from "../core/forest-svg.js";
 import { daysBetweenIso, escapeHtml, formatPercent } from "../core/ui.js";
 
 /**
@@ -76,25 +77,6 @@ export function filterMarksByTimeframe(marks, timeframe = "month", todayIso = ge
   return (marks || [])
     .filter((m) => m.date >= startIso && m.date <= todayIso)
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-}
-
-function buildForestSvg(count) {
-  const maxShow = Math.min(36, count);
-  let trees = "";
-  for (let i = 0; i < maxShow; i += 1) {
-    const col = i % 12;
-    const row = Math.floor(i / 12);
-    const x = 28 + col * 28 + (row % 2) * 8;
-    const y = 58 + row * 22;
-    trees += `<rect x="${x - 2}" y="${y}" width="4" height="9" fill="#6d4c3d" /><circle cx="${x}" cy="${y - 4}" r="9" fill="${i % 2 === 0 ? "#2f6f4e" : "#4aa36c"}" />`;
-  }
-  return `
-    <svg viewBox="0 0 380 120" width="100%" height="120" role="img" aria-label="Forest with ${count} trees">
-      <rect x="0" y="0" width="380" height="120" rx="14" fill="var(--color-primary-soft)" />
-      <ellipse cx="190" cy="92" rx="170" ry="22" fill="#c7e0ce" />
-      ${trees}
-    </svg>
-  `;
 }
 
 function buildAttendanceRingSvg(pct) {
@@ -259,10 +241,11 @@ export async function renderDashboardView(container, { settings, navigate }) {
       <h2 class="widget__title">Study Forest (${focusSessions.length} tree${focusSessions.length === 1 ? "" : "s"})</h2>
       <button type="button" class="btn btn--sm" data-go="focus">Open timer</button>
     </div>
+    ${buildForestSvg(focusSessions.length)}
     ${
       focusSessions.length
-        ? `${buildForestSvg(focusSessions.length)}<p class="card__meta">Each completed focus session grows one tree on your island.</p>`
-        : `<div class="widget-empty"><span>No trees planted yet. Finish one focus session to grow your first tree.</span><button type="button" class="btn btn--primary btn--sm" data-go="focus">Start Focus Timer</button></div>`
+        ? `<p class="card__meta">Each completed focus session grows one tree on your island.</p>`
+        : `<div class="row-actions" style="justify-content: center; margin-top: 0.5rem;"><button type="button" class="btn btn--primary btn--sm" data-go="focus">Start Focus Timer</button></div>`
     }
   `;
   grid.appendChild(forestCard);

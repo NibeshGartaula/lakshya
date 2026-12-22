@@ -2,7 +2,7 @@
 
 A free, open source, offline-first student study Progressive Web App (PWA) built for students in Nepal, India, and beyond.
 
-> **Version:** 1.0.0
+> **Version:** 1.2.0
 > **Author:** Nibesh Gartaula
 > **Privacy promise:** No server, no database server, no tracking, no ads, and no analytics. All student data stays on your device in IndexedDB or localStorage.
 
@@ -58,6 +58,7 @@ Open **Settings → Backup & Restore** to export your data as a single `.json` f
 ## Credits and licences
 - Code: [MIT License](LICENSE) — Copyright (c) 2026 Nibesh Gartaula.
 - Calm ambient audio: synthesized offline via the browser Web Audio API (no third-party audio files bundled).
+- Syllabus photo OCR (optional): lazy-loads Tesseract.js from CDN only when the user clicks "Read text from photo (OCR)", keeping initial load fast and working offline after first use.
 - Icons: original inline SVG icons (`assets/icons/icon-192.svg`, `assets/icons/icon-512.svg`).
 - Fonts: system UI font stack (no external font downloads).
 - Offline Nepali BS calendar lookup table (`src/js/core/dates.js`): 2000–2090 BS open Nepali calendar table (years 2091–2100 BS pending official verification).
