@@ -1,11 +1,6 @@
 import { createDatePairElement, getTodayIso } from "./core/dates.js";
 import { getSettings, getStorage, saveSettings } from "./core/storage.js";
 import {
-  addSubject,
-  deleteSubject,
-  listSubjects,
-} from "./core/subjects.js";
-import {
   BROWSER_LIMIT_NOTICE,
   getNotificationPermission,
   requestNotificationPermission,
@@ -15,12 +10,25 @@ import {
   getBackupStatus,
   importBackupFromJson,
 } from "./core/backup.js";
+import { renderDashboardView } from "./features/dashboard.js";
+import { renderSubjectsView } from "./features/subjects.js";
+import { renderTimetableView } from "./features/timetable.js";
+import { renderAttendanceView } from "./features/attendance.js";
+import { escapeHtml } from "./core/ui.js";
 
 const APP_VERSION = "0.1.0";
 
 const state = {
   route: "dashboard",
   settings: null,
+};
+
+const ROUTE_TITLES = {
+  dashboard: "Lakshya",
+  subjects: "Subjects",
+  timetable: "Timetable",
+  attendance: "Attendance",
+  settings: "Settings",
 };
 
 function applyThemeAndMotion(settings) {
@@ -49,144 +57,7 @@ function updateNavActive(route) {
   });
 }
 
-async function renderDashboard(container) {
-  document.getElementById("page-title").textContent = "Lakshya";
-  const subjects = await listSubjects();
-  const backupStatus = await getBackupStatus();
-
-  container.innerHTML = "";
-
-  if (backupStatus.needsReminder) {
-    const reminder = document.createElement("div");
-    reminder.className = "notice notice--warning";
-    reminder.style.marginBottom = "1rem";
-    reminder.innerHTML = `<strong>Backup reminder:</strong> Your study data stays only on this device. Open Settings to export a backup copy.`;
-    container.appendChild(reminder);
-  }
-
-  const grid = document.createElement("div");
-  grid.className = "dashboard-grid";
-
-  const cards = [
-    {
-      title: "Shared Foundation",
-      value: `v${APP_VERSION}`,
-      meta: "Design system, layout, offline storage, dates, notifications, and backup are ready.",
-      route: "settings",
-    },
-    {
-      title: "Subjects",
-      value: String(subjects.length),
-      meta: subjects.length ? "Used across every study feature." : "Add your subjects once in Subjects.",
-      route: "subjects",
-    },
-    {
-      title: "Date Display",
-      value: state.settings.showNepaliDate ? "AD + BS" : "AD only",
-      meta: "Change anytime in Settings.",
-      route: "settings",
-    },
-    {
-      title: "Study Window",
-      value: `${state.settings.studyWindowStart}–${state.settings.studyWindowEnd}`,
-      meta: "Reminders only fire inside this window.",
-      route: "settings",
-    },
-  ];
-
-  for (const item of cards) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "card card--interactive";
-    btn.innerHTML = `
-      <p class="card__title">${item.title}</p>
-      <p class="card__value">${item.value}</p>
-      <p class="card__meta">${item.meta}</p>
-    `;
-    btn.addEventListener("click", () => navigate(item.route));
-    grid.appendChild(btn);
-  }
-
-  container.appendChild(grid);
-}
-
-async function renderSubjects(container) {
-  document.getElementById("page-title").textContent = "Subjects";
-  const subjects = await listSubjects();
-
-  container.innerHTML = `
-    <div class="split-grid">
-      <section class="card" aria-labelledby="add-subject-heading">
-        <h2 id="add-subject-heading">Add a subject</h2>
-        <p class="card__meta">Enter your subjects once. Every feature reads from this list.</p>
-        <form id="subject-form">
-          <div class="field">
-            <label class="field__label" for="subj-name">Subject name</label>
-            <input class="input" id="subj-name" name="name" type="text" required placeholder="e.g. Database Management System" />
-          </div>
-          <div class="field">
-            <label class="field__label" for="subj-code">Subject code (optional)</label>
-            <input class="input" id="subj-code" name="code" type="text" placeholder="e.g. IT 238" />
-          </div>
-          <button type="submit" class="btn btn--primary">Save subject</button>
-        </form>
-      </section>
-
-      <section class="card" aria-labelledby="subject-list-heading">
-        <h2 id="subject-list-heading">Your subjects (${subjects.length})</h2>
-        <div id="subject-list-wrap"></div>
-      </section>
-    </div>
-  `;
-
-  const wrap = container.querySelector("#subject-list-wrap");
-  if (!subjects.length) {
-    wrap.innerHTML = `<div class="empty-state">No subjects yet. Add your first subject on the left.</div>`;
-  } else {
-    const ul = document.createElement("ul");
-    ul.className = "list-clean";
-    for (const s of subjects) {
-      const li = document.createElement("li");
-      li.className = "list-clean__item";
-      const info = document.createElement("div");
-      info.innerHTML = `<strong></strong> ${s.code ? `<span class="badge"></span>` : ""}`;
-      info.querySelector("strong").textContent = s.name;
-      if (s.code) info.querySelector(".badge").textContent = s.code;
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "btn btn--danger btn--sm";
-      delBtn.textContent = "Delete";
-      delBtn.addEventListener("click", async () => {
-        if (confirm(`Delete "${s.name}"?`)) {
-          await deleteSubject(s.id);
-          renderSubjects(container);
-        }
-      });
-
-      li.appendChild(info);
-      li.appendChild(delBtn);
-      ul.appendChild(li);
-    }
-    wrap.appendChild(ul);
-  }
-
-  container.querySelector("#subject-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const name = form.name.value;
-    const code = form.code.value;
-    try {
-      await addSubject({ name, code });
-      renderSubjects(container);
-    } catch (err) {
-      alert(err.message);
-    }
-  });
-}
-
 async function renderSettings(container) {
-  document.getElementById("page-title").textContent = "Settings";
   const s = state.settings;
   const perm = getNotificationPermission();
   const backupStatus = await getBackupStatus();
@@ -207,33 +78,33 @@ async function renderSettings(container) {
           <label for="opt-reduce-motion"><strong>Reduce motion</strong><br /><span class="field__hint">Turns off short animations</span></label>
           <input type="checkbox" id="opt-reduce-motion" ${s.reduceMotion ? "checked" : ""} />
         </div>
-        <p class="card__meta" style="margin-top: 0.75rem;">Storage: <strong>${getStorage().type}</strong> · Version: <strong>v${APP_VERSION}</strong></p>
+        <p class="card__meta" style="margin-top: 0.75rem;">Storage: <strong>${escapeHtml(getStorage().type)}</strong> · Version: <strong>v${APP_VERSION}</strong></p>
       </section>
 
       <section class="card" aria-labelledby="notif-heading">
         <h2 id="notif-heading">Study window & reminders</h2>
         <div class="switch-row">
-          <label for="opt-notif"><strong>Enable reminders</strong><br /><span class="field__hint">Permission status: ${perm}</span></label>
+          <label for="opt-notif"><strong>Enable reminders</strong><br /><span class="field__hint">Permission status: ${escapeHtml(perm)}</span></label>
           <input type="checkbox" id="opt-notif" ${s.notificationsEnabled ? "checked" : ""} />
         </div>
         <div class="row-actions" style="margin-top: 0.5rem;">
           <div class="field" style="flex: 1 1 120px;">
             <label class="field__label" for="opt-win-start">Start time</label>
-            <input class="input" type="time" id="opt-win-start" value="${s.studyWindowStart}" />
+            <input class="input" type="time" id="opt-win-start" value="${escapeHtml(s.studyWindowStart)}" />
           </div>
           <div class="field" style="flex: 1 1 120px;">
             <label class="field__label" for="opt-win-end">End time</label>
-            <input class="input" type="time" id="opt-win-end" value="${s.studyWindowEnd}" />
+            <input class="input" type="time" id="opt-win-end" value="${escapeHtml(s.studyWindowEnd)}" />
           </div>
         </div>
-        <div class="notice">${BROWSER_LIMIT_NOTICE}</div>
+        <div class="notice">${escapeHtml(BROWSER_LIMIT_NOTICE)}</div>
       </section>
 
       <section class="card" aria-labelledby="backup-heading">
         <h2 id="backup-heading">Backup & restore</h2>
         <p class="card__meta">All data stays on this device. Export a JSON backup every few weeks so you never lose progress.</p>
         <p class="field__hint" style="margin-bottom: 0.75rem;">
-          Last backup: ${backupStatus.lastBackupAt ? backupStatus.lastBackupAt.slice(0, 10) : "Never"}
+          Last backup: ${backupStatus.lastBackupAt ? escapeHtml(backupStatus.lastBackupAt.slice(0, 10)) : "Never"}
         </p>
         <div class="row-actions">
           <button type="button" class="btn btn--primary" id="btn-export-backup">Export backup</button>
@@ -283,7 +154,7 @@ async function renderSettings(container) {
       state.settings = await getSettings();
       feedback.innerHTML = `<div class="notice notice--success">Backup exported. Keep this file somewhere safe.</div>`;
     } catch (err) {
-      feedback.innerHTML = `<div class="notice notice--danger">Could not export backup: ${err.message}</div>`;
+      feedback.innerHTML = `<div class="notice notice--danger">Could not export backup: ${escapeHtml(err.message)}</div>`;
     }
   });
 
@@ -299,7 +170,7 @@ async function renderSettings(container) {
     const text = await file.text();
     const res = await importBackupFromJson(text);
     if (!res.ok) {
-      feedback.innerHTML = `<div class="notice notice--danger">${res.error}</div>`;
+      feedback.innerHTML = `<div class="notice notice--danger">${escapeHtml(res.error)}</div>`;
     } else {
       state.settings = await getSettings();
       applyThemeAndMotion(state.settings);
@@ -311,16 +182,41 @@ async function renderSettings(container) {
 }
 
 async function navigate(route) {
-  state.route = route;
-  updateNavActive(route);
   const main = document.getElementById("main-content");
   if (!main) return;
-  if (route === "subjects") {
-    await renderSubjects(main);
-  } else if (route === "settings") {
-    await renderSettings(main);
-  } else {
-    await renderDashboard(main);
+
+  state.route = route;
+  updateNavActive(route);
+  document.getElementById("page-title").textContent = ROUTE_TITLES[route] || "Lakshya";
+
+  const ctx = { settings: state.settings, navigate };
+
+  switch (route) {
+    case "dashboard":
+      await renderDashboardView(main, ctx);
+      break;
+    case "subjects":
+      await renderSubjectsView(main, ctx);
+      break;
+    case "timetable":
+      await renderTimetableView(main, ctx);
+      break;
+    case "attendance":
+      await renderAttendanceView(main, ctx);
+      break;
+    case "settings":
+      await renderSettings(main);
+      break;
+    default:
+      main.innerHTML = `
+        <div class="empty-state">
+          <h2>${escapeHtml(route.charAt(0).toUpperCase() + route.slice(1))} is coming next</h2>
+          <p>We are building each feature step by step in order.</p>
+          <button type="button" class="btn btn--primary" id="btn-back-home">Back to dashboard</button>
+        </div>
+      `;
+      main.querySelector("#btn-back-home").addEventListener("click", () => navigate("dashboard"));
+      break;
   }
 }
 
