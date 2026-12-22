@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "note": "All grading scales start with verified: false and must be checked against official board or university sources before release. Source URLs are left blank until verified rather than guessed.",
+  "scales": [
+    {
+      "id": "nepal-neb-see",
+      "name": "Nepal SEE and Class 11–12 (NEB)",
+      "country": "Nepal",
+      "type": "marks-to-gpa-and-grade",
+      "maxGpa": 4.0,
+      "sourceUrl": "",
+      "sourceNote": "Needs verification against official NEB grading notice.",
+      "verified": false,
+      "bands": [
+        { "minMarks": 90, "maxMarks": 100, "grade": "A+", "gpa": 4.0 },
+        { "minMarks": 80, "maxMarks": 89.99, "grade": "A", "gpa": 3.6 },
+        { "minMarks": 70, "maxMarks": 79.99, "grade": "B+", "gpa": 3.2 },
+        { "minMarks": 60, "maxMarks": 69.99, "grade": "B", "gpa": 2.8 },
+        { "minMarks": 50, "maxMarks": 59.99, "grade": "C+", "gpa": 2.4 },
+        { "minMarks": 40, "maxMarks": 49.99, "grade": "C", "gpa": 2.0 },
+        { "minMarks": 35, "maxMarks": 39.99, "grade": "D", "gpa": 1.6 },
+        { "minMarks": 0, "maxMarks": 34.99, "grade": "NG", "gpa": 0.0 }
+      ]
+    },
+    {
+      "id": "nepal-tu-fom",
+      "name": "Nepal Tribhuvan University (Faculty of Management)",
+      "country": "Nepal",
+      "type": "marks-to-gpa-and-grade",
+      "maxGpa": 4.0,
+      "sourceUrl": "",
+      "sourceNote": "Sources disagree across TU faculties (some cite NEB-like scale). This reflects the Faculty of Management document and needs official verification.",
+      "verified": false,
+      "bands": [
+        { "minMarks": 90, "maxMarks": 100, "grade": "A", "gpa": 4.0, "gpaMin": 4.0, "gpaMax": 4.0 },
+        { "minMarks": 80, "maxMarks": 89.9, "grade": "A-", "gpa": 3.7, "gpaMin": 3.7, "gpaMax": 3.9 },
+        { "minMarks": 70, "maxMarks": 79.9, "grade": "B+", "gpa": 3.3, "gpaMin": 3.3, "gpaMax": 3.6 },
+        { "minMarks": 60, "maxMarks": 69.9, "grade": "B", "gpa": 3.0, "gpaMin": 3.0, "gpaMax": 3.2 },
+        { "minMarks": 50, "maxMarks": 59.9, "grade": "B-", "gpa": 2.7, "gpaMin": 2.7, "gpaMax": 2.9 },
+        { "minMarks": 0, "maxMarks": 49.99, "grade": "F", "gpa": 0.0, "gpaMin": 0.0, "gpaMax": 0.0 }
+      ]
+    },
+    {
+      "id": "nepal-pu-purbanchal",
+      "name": "Nepal Purbanchal University",
+      "country": "Nepal",
+      "type": "marks-to-gpa-and-grade",
+      "maxGpa": 4.0,
+      "sourceUrl": "",
+      "sourceNote": "Alternate sources list a different scale. Marked unverified pending official Purbanchal University documentation.",
+      "verified": false,
+      "bands": [
+        { "minMarks": 90, "maxMarks": 100, "grade": "A+", "gpa": 4.0 },
+        { "minMarks": 80, "maxMarks": 89.99, "grade": "A", "gpa": 3.75 },
+        { "minMarks": 70, "maxMarks": 79.99, "grade": "B+", "gpa": 3.5 },
+        { "minMarks": 60, "maxMarks": 69.99, "grade": "B", "gpa": 3.0 },
+        { "minMarks": 50, "maxMarks": 59.99, "grade": "C", "gpa": 2.5 },
+        { "minMarks": 40, "maxMarks": 49.99, "grade": "D", "gpa": 1.75 },
+        { "minMarks": 0, "maxMarks": 39.99, "grade": "F", "gpa": 0.0 }
+      ]
+    },
+    {
+      "id": "india-cbse-10",
+      "name": "India CBSE Class 10",
+      "country": "India",
+      "type": "marks-to-gpa-and-grade",
+      "maxGpa": 10.0,
+      "percentageFormula": "cgpa * 9.5",
+      "sourceUrl": "",
+      "sourceNote": "Needs verification against official CBSE Class 10 grading document.",
+      "verified": false,
+      "bands": [
+        { "minMarks": 91, "maxMarks": 100, "grade": "A1", "gpa": 10 },
+        { "minMarks": 81, "maxMarks": 90, "grade": "A2", "gpa": 9 },
+        { "minMarks": 71, "maxMarks": 80, "grade": "B1", "gpa": 8 },
+        { "minMarks": 61, "maxMarks": 70, "grade": "B2", "gpa": 7 },
+        { "minMarks": 51, "maxMarks": 60, "grade": "C1", "gpa": 6 },
+        { "minMarks": 41, "maxMarks": 50, "grade": "C2", "gpa": 5 },
+        { "minMarks": 33, "maxMarks": 40, "grade": "D", "gpa": 4 }
+      ]
+    },
+    {
+      "id": "india-ugc-10",
+      "name": "India Universities (UGC 10-point scale)",
+      "country": "India",
+      "type": "grade-point-scale",
+      "maxGpa": 10.0,
+      "sourceUrl": "",
+      "sourceNote": "The marks range behind each letter grade is set by each university. Needs verification against official UGC guidelines.",
+      "verified": false,
+      "bands": [
+        { "minMarks": null, "maxMarks": null, "grade": "O", "gpa": 10 },
+        { "minMarks": null, "maxMarks": null, "grade": "A+", "gpa": 9 },
+        { "minMarks": null, "maxMarks": null, "grade": "A", "gpa": 8 },
+        { "minMarks": null, "maxMarks": null, "grade": "B+", "gpa": 7 },
+        { "minMarks": null, "maxMarks": null, "grade": "B", "gpa": 6 },
+        { "minMarks": null, "maxMarks": null, "grade": "C", "gpa": 5 },
+        { "minMarks": null, "maxMarks": null, "grade": "P", "gpa": 4 },
+        { "minMarks": null, "maxMarks": null, "grade": "F", "gpa": 0 }
+      ]
+    }
+  ],
+  "plannedPlaceholders": [
+    { "id": "nepal-pokhara", "name": "Pokhara University", "country": "Nepal", "status": "placeholder" },
+    { "id": "nepal-ku", "name": "Kathmandu University", "country": "Nepal", "status": "placeholder" }
+  ]
+}
