@@ -377,7 +377,7 @@ export async function renderFocusView(container, ctx = {}) {
         : null;
 
   container.innerHTML = `
-    <div class="card" style="margin-bottom: 1rem;">
+    <div class="card focus-tabs-card" style="margin-bottom: 1rem;">
       <div class="row-actions" role="tablist" aria-label="Study forest tabs" style="overflow-x: auto; flex-wrap: nowrap; padding-bottom: 0.25rem;">
         <button type="button" role="tab" aria-selected="${selectedTab === OVERALL_VIEW_ID}" class="btn btn--sm ${selectedTab === OVERALL_VIEW_ID ? "btn--primary" : ""}" data-tab="${OVERALL_VIEW_ID}" style="white-space: nowrap;">
           Overall Study
@@ -398,6 +398,18 @@ export async function renderFocusView(container, ctx = {}) {
 
     <div class="split-grid">
       <section class="card" style="text-align: center;">
+        <div class="field focus-mobile-subject">
+          <label class="field__label" for="focus-mobile-subject-select">Subject</label>
+          <select class="select" id="focus-mobile-subject-select" aria-label="Subject">
+            <option value="${OVERALL_VIEW_ID}" ${selectedTab === OVERALL_VIEW_ID ? "selected" : ""}>Overall Study</option>
+            ${subjects
+              .map(
+                (s) => `<option value="${escapeHtml(s.id)}" ${selectedTab === s.id ? "selected" : ""}>${escapeHtml(s.name)}${s.isBack ? " (Back)" : ""}</option>`
+              )
+              .join("")}
+            <option value="${EXTRA_SUBJECT_ID}" ${selectedTab === EXTRA_SUBJECT_ID ? "selected" : ""}>Extra</option>
+          </select>
+        </div>
         <p class="card__title">${active.phase === "rest" ? "Rest time" : "Focus session"}</p>
         <p class="card__value" id="focus-clock" style="font-size: 3rem; font-variant-numeric: tabular-nums;">${formatClock(liveStatus.remainingSec)}</p>
         <p class="field__hint" id="focus-stage-label" style="margin-top: -0.25rem;">
@@ -418,7 +430,7 @@ export async function renderFocusView(container, ctx = {}) {
           ${
             selectedTab === OVERALL_VIEW_ID && subjects.length
               ? `
-            <div class="field" style="text-align: left;">
+            <div class="field focus-desktop-subject" style="text-align: left;">
               <label class="field__label" for="focus-subject">Subject</label>
               <select class="select" id="focus-subject">
                 ${subjects.map((s) => `<option value="${escapeHtml(s.id)}" ${effectiveTimerSubjectId === s.id ? "selected" : ""}>${escapeHtml(s.name)}${s.isBack ? " (Back)" : ""} — ${escapeHtml(TREE_TYPE_NAMES[treeMap[s.id] ?? 0])}</option>`).join("")}
@@ -497,6 +509,7 @@ export async function renderFocusView(container, ctx = {}) {
   const modeEl = container.querySelector("#focus-mode");
   const customEl = container.querySelector("#focus-custom-min");
   const subjectEl = container.querySelector("#focus-subject");
+  const mobileSubjectEl = container.querySelector("#focus-mobile-subject-select");
   const soundToggle = container.querySelector("#focus-sound-toggle");
   const soundKind = container.querySelector("#focus-sound-kind");
   const volInput = container.querySelector("#focus-volume");
@@ -594,17 +607,23 @@ export async function renderFocusView(container, ctx = {}) {
     requestWakeLock();
   }
 
-  // Tab switching
+  // Tab switching (shared by desktop tabs and mobile Subject dropdown)
+  function selectForestTab(nextTab) {
+    selectedTab = nextTab;
+    if (!active.running && selectedTab !== OVERALL_VIEW_ID) {
+      active.subjectId = selectedTab;
+      saveActiveTimer(active);
+    }
+    renderFocusView(container, ctx);
+  }
+
   container.querySelectorAll("[data-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectedTab = btn.dataset.tab;
-      if (!active.running && selectedTab !== OVERALL_VIEW_ID) {
-        active.subjectId = selectedTab;
-        saveActiveTimer(active);
-      }
-      renderFocusView(container, ctx);
-    });
+    btn.addEventListener("click", () => selectForestTab(btn.dataset.tab));
   });
+
+  if (mobileSubjectEl) {
+    mobileSubjectEl.addEventListener("change", () => selectForestTab(mobileSubjectEl.value));
+  }
 
   const extraOverallToggle = container.querySelector("#opt-extra-in-overall");
   if (extraOverallToggle) {

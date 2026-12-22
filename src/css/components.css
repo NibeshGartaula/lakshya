@@ -369,3 +369,35 @@
 .back-btn[hidden] {
   display: none;
 }
+
+/* Focus Timer responsive subject selector */
+.focus-mobile-subject {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .focus-tabs-card {
+    display: none;
+  }
+
+  .focus-desktop-subject {
+    display: none;
+  }
+
+  .focus-mobile-subject {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 100%;
+    text-align: left;
+    margin-bottom: var(--space-4);
+  }
+
+  .focus-mobile-subject .select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
