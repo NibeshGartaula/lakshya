@@ -1,4 +1,4 @@
-const CACHE_NAME = "lakshya-shell-v1.2.0";
+const CACHE_NAME = "lakshya-shell-v1.2.1";
 
 const SHELL_ASSETS = [
   "./",
@@ -16,6 +16,7 @@ const SHELL_ASSETS = [
   "./src/js/core/subjects.js",
   "./src/js/core/notifications.js",
   "./src/js/core/backup.js",
+  "./src/js/core/cloud-sync.js",
   "./src/js/core/forest-svg.js",
   "./src/js/core/ui.js",
   "./src/js/parsers/flashcards-parser.js",
@@ -66,7 +67,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+  // Never intercept cross-origin requests (Firebase Auth, Firestore, CDNs)
   if (url.origin !== self.location.origin) return;
+  // Never intercept Firebase Auth helper paths (redirect handler, iframe)
+  if (url.pathname.startsWith("/__/")) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {

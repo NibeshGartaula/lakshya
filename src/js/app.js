@@ -10,6 +10,14 @@ import {
   getBackupStatus,
   importBackupFromJson,
 } from "./core/backup.js";
+import {
+  getCloudSyncState,
+  initCloudSync,
+  signInWithGoogle,
+  signOutFromCloud,
+  subscribeCloudSync,
+  syncWithCloud,
+} from "./core/cloud-sync.js";
 import { renderDashboardView } from "./features/dashboard.js";
 import { renderSubjectsView } from "./features/subjects.js";
 import { renderTimetableView } from "./features/timetable.js";
@@ -153,12 +161,74 @@ async function renderSettings(container) {
         </div>
         <div id="backup-feedback" style="margin-top: 0.75rem;"></div>
       </section>
+
+      <section class="card" aria-labelledby="cloud-sync-heading">
+        <h2 id="cloud-sync-heading">Cloud sync & account</h2>
+        <div id="cloud-sync-panel"></div>
+      </section>
     </div>
     <footer style="text-align: center; margin-top: 1.75rem; font-size: 0.78rem; color: var(--color-text-muted); line-height: 1.6;">
       <div>Version v${APP_VERSION}</div>
       <div>Developer: Nibesh Gartaula</div>
     </footer>
   `;
+
+  const cloudPanel = container.querySelector("#cloud-sync-panel");
+  const drawCloudPanel = (syncState = getCloudSyncState()) => {
+    if (!cloudPanel || !cloudPanel.isConnected) return;
+    if (!syncState.user) {
+      cloudPanel.innerHTML = `
+        <p class="card__meta">Optional Google Sign-In syncs your study data across devices with Firebase Firestore. Without signing in, everything stays local on this device.</p>
+        <p class="field__hint" style="margin-bottom: 0.75rem;">${escapeHtml(syncState.message)}</p>
+        <div class="row-actions">
+          <button type="button" class="btn btn--primary" id="btn-google-signin">Sign in with Google</button>
+        </div>
+        <div id="cloud-sync-feedback" style="margin-top: 0.75rem;"></div>
+      `;
+      cloudPanel.querySelector("#btn-google-signin").addEventListener("click", async () => {
+        const fb = cloudPanel.querySelector("#cloud-sync-feedback");
+        const btn = cloudPanel.querySelector("#btn-google-signin");
+        btn.disabled = true;
+        fb.innerHTML = "";
+        try {
+          await signInWithGoogle();
+        } catch (err) {
+          fb.innerHTML = `<div class="notice notice--danger">Sign-in failed: ${escapeHtml(err?.message || "Please try again when online.")}</div>`;
+          btn.disabled = false;
+        }
+      });
+    } else {
+      cloudPanel.innerHTML = `
+        <p class="card__meta">Signed in as <strong>${escapeHtml(syncState.user.displayName)}</strong> (${escapeHtml(syncState.user.email)}).</p>
+        <p class="field__hint" style="margin-bottom: 0.75rem;">
+          ${escapeHtml(syncState.message)}<br />
+          Note: Uploaded past paper PDFs/images stay local on each device.
+        </p>
+        <div class="row-actions">
+          <button type="button" class="btn btn--primary" id="btn-sync-now" ${syncState.status === "syncing" ? "disabled" : ""}>Sync now</button>
+          <button type="button" class="btn" id="btn-google-signout">Sign out</button>
+        </div>
+        <div id="cloud-sync-feedback" style="margin-top: 0.75rem;"></div>
+      `;
+      cloudPanel.querySelector("#btn-sync-now").addEventListener("click", async () => {
+        const fb = cloudPanel.querySelector("#cloud-sync-feedback");
+        const res = await syncWithCloud({
+          onDataPulled: async () => {
+            state.settings = await getSettings();
+            applyThemeAndMotion(state.settings);
+            renderTodayHeader();
+          },
+        });
+        if (!res.ok) {
+          fb.innerHTML = `<div class="notice notice--warning">${escapeHtml(res.error || "Could not sync right now.")}</div>`;
+        }
+      });
+      cloudPanel.querySelector("#btn-google-signout").addEventListener("click", async () => {
+        await signOutFromCloud();
+      });
+    }
+  };
+  drawCloudPanel();
 
   container.querySelector("#opt-nepali-date").addEventListener("change", async (e) => {
     state.settings = await saveSettings({ showNepaliDate: e.target.checked });
@@ -343,8 +413,15 @@ async function init() {
     }
   });
 
+  subscribeCloudSync(async () => {
+    if (state.route === "settings") {
+      await renderSettings(document.getElementById("main-content"));
+    }
+  });
+
   await navigate("dashboard");
   registerServiceWorker();
+  initCloudSync();
 }
 
 init();

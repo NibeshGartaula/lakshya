@@ -98,9 +98,21 @@ function createIndexedDbAdapter() {
     type: "indexeddb",
     get: (storeName, id) => runTx(storeName, "readonly", (s) => s.get(id)),
     getAll: (storeName) => runTx(storeName, "readonly", (s) => s.getAll()),
-    put: (storeName, record) => runTx(storeName, "readwrite", (s) => s.put(record)),
-    delete: (storeName, id) => runTx(storeName, "readwrite", (s) => s.delete(id)),
-    clear: (storeName) => runTx(storeName, "readwrite", (s) => s.clear()),
+    async put(storeName, record) {
+      const res = await runTx(storeName, "readwrite", (s) => s.put(record));
+      notifyStorageChange(storeName, "put");
+      return res;
+    },
+    async delete(storeName, id) {
+      const res = await runTx(storeName, "readwrite", (s) => s.delete(id));
+      notifyStorageChange(storeName, "delete");
+      return res;
+    },
+    async clear(storeName) {
+      const res = await runTx(storeName, "readwrite", (s) => s.clear());
+      notifyStorageChange(storeName, "clear");
+      return res;
+    },
     async exportAll() {
       const result = {};
       for (const name of STORE_NAMES) {
@@ -112,7 +124,10 @@ function createIndexedDbAdapter() {
       const db = await getDb();
       return new Promise((resolve, reject) => {
         const tx = db.transaction(STORE_NAMES, "readwrite");
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+          notifyStorageChange("*", "replaceAll");
+          resolve();
+        };
         tx.onerror = () => reject(tx.error || new Error("Failed to restore data."));
         for (const name of STORE_NAMES) {
           const store = tx.objectStore(name);
@@ -230,6 +245,23 @@ export const DEFAULT_SETTINGS = {
   backupReminderDays: 21,
   version: "0.1.0",
 };
+
+const storageChangeListeners = new Set();
+
+export function onStorageChange(listener) {
+  storageChangeListeners.add(listener);
+  return () => storageChangeListeners.delete(listener);
+}
+
+function notifyStorageChange(storeName, action) {
+  for (const fn of storageChangeListeners) {
+    try {
+      fn(storeName, action);
+    } catch {
+      // Ignore listener errors
+    }
+  }
+}
 
 export async function getSettings(storage = getStorage()) {
   const saved = await storage.get("settings", "app");
