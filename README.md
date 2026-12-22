@@ -8,9 +8,14 @@ A free, open source, offline-first student study Progressive Web App (PWA) built
 
 ## Screenshots
 
-| <img src="docs/screenshots/dashboard-mobile-light.jpeg" alt="Mobile dashboard in light mode showing the Study Forest, time frame selector, and Attendance widget" width="200" /> | <img src="docs/screenshots/dashboard-mobile-dark.jpeg" alt="Mobile dashboard in dark mode with the calm low-light study palette" width="200" /> | <img src="docs/screenshots/focus-timer-mobile-dark.jpeg" alt="Forest Focus Timer with Pomodoro mode, soft rain offline audio, volume control, and forest island" width="200" /> | <img src="docs/screenshots/dashboard-desktop-dark.png" alt="Desktop dashboard in dark mode with the full side menu, study streak heatmap, exam countdown, and widgets" width="200" /> |
-| :---: | :---: | :---: | :---: |
-| *Mobile dashboard (light mode) — Study Forest, time frame selector, and Attendance card.* | *Mobile dashboard (dark mode) — calm low-light study palette.* | *Forest Focus Timer — Pomodoro mode, offline Web Audio calm sound with volume slider, and growing forest island.* | *Desktop dashboard (dark mode) — full side menu, study streak heatmap, exam countdown, and progress widgets.* |
+| <img src="docs/screenshots/dashboard-mobile-light.jpeg" alt="Mobile dashboard in light mode showing the Study Forest, time frame selector, and Attendance widget" width="260" /> | <img src="docs/screenshots/dashboard-mobile-dark.jpeg" alt="Mobile dashboard in dark mode with the calm low-light study palette" width="260" /> | <img src="docs/screenshots/focus-timer-mobile-dark.jpeg" alt="Forest Focus Timer with Pomodoro mode, soft rain offline audio, volume control, and forest island" width="260" /> |
+| :---: | :---: | :---: |
+| *Mobile dashboard (light mode) — Study Forest, time frame selector, and Attendance card.* | *Mobile dashboard (dark mode) — calm low-light study palette.* | *Forest Focus Timer — Pomodoro mode, offline Web Audio calm sound with volume slider, and growing forest island.* |
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-desktop-dark.png" alt="Desktop dashboard in dark mode with the full side menu, study streak heatmap, exam countdown, and widgets" width="780" /><br />
+  <em>Desktop dashboard (dark mode) — full side menu, study streak heatmap, exam countdown, and progress widgets.</em>
+</p>
 
 ## Features
 - **Visual Dashboard:** Study Forest island (one tree per completed focus session), Attendance percentage ring (80% target), Exam countdown (months, weeks, and days), Assignments & Syllabus progress bars, nearest assignments, topics due for revision, quiz score, marks chart, and study streak with a fire icon and embedded GitHub-style heatmap. Includes a Week / Month / Year time frame selector and helpful empty states with action buttons.
