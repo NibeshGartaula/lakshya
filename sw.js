@@ -1,4 +1,4 @@
-const CACHE_NAME = "lakshya-shell-v1.0.0";
+const CACHE_NAME = "lakshya-shell-v1.1.0";
 
 const SHELL_ASSETS = [
   "./",

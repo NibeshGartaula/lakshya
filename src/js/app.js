@@ -30,7 +30,7 @@ import { renderStatsNotesView } from "./features/stats-notes.js";
 import { renderBackExamsView } from "./features/back-exams.js";
 import { escapeHtml } from "./core/ui.js";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 
 const state = {
   route: "dashboard",
@@ -66,6 +66,10 @@ function applyThemeAndMotion(settings) {
   if (themeBtn) {
     themeBtn.textContent = settings.theme === "dark" ? "Light mode" : "Dark mode";
   }
+  const backNav = document.getElementById("nav-back-exams");
+  if (backNav) {
+    backNav.hidden = !settings.backExamsEnabled;
+  }
 }
 
 function renderTodayHeader() {
@@ -83,6 +87,10 @@ function updateNavActive(route) {
       btn.removeAttribute("aria-current");
     }
   });
+  const backBtn = document.getElementById("header-back-btn");
+  if (backBtn) {
+    backBtn.hidden = route === "dashboard";
+  }
 }
 
 async function renderSettings(container) {
@@ -107,7 +115,7 @@ async function renderSettings(container) {
           <input type="checkbox" id="opt-reduce-motion" ${s.reduceMotion ? "checked" : ""} />
         </div>
         <div class="switch-row">
-          <label for="opt-back-exams"><strong>Back Exams mode</strong><br /><span class="field__hint">Turn on if you have earlier-semester back papers</span></label>
+          <label for="opt-back-exams"><strong>Back Exams mode</strong><br /><span class="field__hint">Shows Back Exams in the side menu</span></label>
           <input type="checkbox" id="opt-back-exams" ${s.backExamsEnabled ? "checked" : ""} />
         </div>
         <p class="card__meta" style="margin-top: 0.75rem;">Storage: <strong>${escapeHtml(getStorage().type)}</strong> · Version: <strong>v${APP_VERSION}</strong></p>
@@ -165,6 +173,7 @@ async function renderSettings(container) {
 
   container.querySelector("#opt-back-exams").addEventListener("change", async (e) => {
     state.settings = await saveSettings({ backExamsEnabled: e.target.checked });
+    applyThemeAndMotion(state.settings);
   });
 
   container.querySelector("#opt-notif").addEventListener("change", async (e) => {
@@ -230,6 +239,7 @@ async function navigate(route) {
     navigate,
     onSettingsChange: (next) => {
       state.settings = next;
+      applyThemeAndMotion(state.settings);
     },
   };
 
@@ -314,6 +324,10 @@ async function init() {
 
   document.querySelectorAll(".nav-item[data-route]").forEach((btn) => {
     btn.addEventListener("click", () => navigate(btn.dataset.route));
+  });
+
+  document.getElementById("header-back-btn").addEventListener("click", () => {
+    navigate("dashboard");
   });
 
   document.getElementById("theme-toggle-btn").addEventListener("click", async () => {
