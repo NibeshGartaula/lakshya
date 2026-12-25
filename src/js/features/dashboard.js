@@ -19,6 +19,13 @@ import { getAttendanceSummary } from "./attendance.js";
 import { getLastQuizScore } from "./flashcards.js";
 import { formatActiveDuration, getHeatmapLevel } from "./heatmap.js";
 import {
+  computeDayCompletion,
+  computeRecentCompletionSeries,
+  getMissedTasksForDate,
+  getYesterdayIso,
+  requestOpenMissedSection,
+} from "./todos.js";
+import {
   EXTRA_SUBJECT_ID,
   OVERALL_VIEW_ID,
   buildForestSvg,
@@ -150,6 +157,63 @@ function buildAttendanceRingSvg(pct) {
   `;
 }
 
+function buildTodoRingSvg(percentage) {
+  const safe = Math.min(100, Math.max(0, Number(percentage) || 0));
+  const r = 38;
+  const c = 2 * Math.PI * r;
+  const offset = c - (safe / 100) * c;
+  const strokeColor = safe >= 80 ? "var(--color-success)" : safe >= 40 ? "var(--color-primary)" : "var(--color-warning)";
+  return `
+    <svg viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="To-Do completion ${Math.round(safe)}%">
+      <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--color-surface-muted)" stroke-width="10" />
+      <circle cx="48" cy="48" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="10"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        stroke-linecap="round" transform="rotate(-90 48 48)" />
+      <text x="48" y="53" text-anchor="middle" font-size="16" font-weight="700" fill="var(--color-text)">${Math.round(safe)}%</text>
+    </svg>
+  `;
+}
+
+function buildTodoBarChartSvg(series) {
+  const w = 320;
+  const h = 92;
+  const padX = 8;
+  const padTop = 8;
+  const padBottom = 18;
+  const chartH = h - padTop - padBottom;
+  const count = series.length || 14;
+  const slotW = (w - padX * 2) / count;
+  const barW = Math.max(6, slotW - 5);
+  const bars = series
+    .map((pt, i) => {
+      const barH = pt.total > 0 ? Math.max(3, (pt.pct / 100) * chartH) : 2;
+      const x = padX + i * slotW + (slotW - barW) / 2;
+      const y = padTop + chartH - barH;
+      const fill = pt.total === 0
+        ? "var(--color-surface-muted)"
+        : pt.pct >= 80
+          ? "var(--color-success)"
+          : pt.pct > 0
+            ? "var(--color-primary)"
+            : "var(--color-danger)";
+      const title = `${pt.dateIso}: ${pt.total ? `${pt.done}/${pt.total} (${pt.pct}%)` : "No tasks"}`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${fill}"><title>${escapeHtml(title)}</title></rect>`;
+    })
+    .join("");
+  const firstLabel = series[0]?.dateIso?.slice(5) || "";
+  const lastLabel = series[series.length - 1]?.dateIso?.slice(5) || "";
+  return `
+    <div class="todo-chart-wrap">
+      <svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="14-day To-Do completion percentage bar chart">
+        <line x1="${padX}" y1="${padTop + chartH}" x2="${w - padX}" y2="${padTop + chartH}" stroke="var(--color-border-strong)" />
+        ${bars}
+        <text x="${padX}" y="${h - 4}" font-size="9" fill="var(--color-text-soft)">${escapeHtml(firstLabel)}</text>
+        <text x="${w - padX}" y="${h - 4}" text-anchor="end" font-size="9" fill="var(--color-text-soft)">${escapeHtml(lastLabel)}</text>
+      </svg>
+    </div>
+  `;
+}
+
 function buildMarksChartSvg(items) {
   const w = 340;
   const h = 115;
@@ -211,6 +275,7 @@ export async function renderDashboardView(container, { settings: passedSettings,
     focusSessions,
     studyRows,
     marks,
+    todoItems,
   ] = await Promise.all([
     getSettings(storage),
     listSubjectsForStudy(true, storage),
@@ -221,6 +286,7 @@ export async function renderDashboardView(container, { settings: passedSettings,
     storage.getAll("focusSessions"),
     storage.getAll("studyMinutesByDay"),
     storage.getAll("marks"),
+    storage.getAll("todoItems"),
   ]);
 
   const settings = freshSettings || passedSettings;
@@ -329,6 +395,58 @@ export async function renderDashboardView(container, { settings: passedSettings,
       }
     `;
     grid.appendChild(attCard);
+  }
+
+  // 2b. To-Do Widget (hidden if todos feature is off)
+  if (feat.todos) {
+    const yesterdayIso = getYesterdayIso(todayIso);
+    const todayTodoStats = computeDayCompletion(todoItems, todayIso, { useOriginalDate: false });
+    const yesterdayTodoStats = computeDayCompletion(todoItems, yesterdayIso, { useOriginalDate: true });
+    const todoSeries = computeRecentCompletionSeries(todoItems, todayIso, 14);
+    const missedYesterday = getMissedTasksForDate(todoItems, yesterdayIso);
+
+    const todoCard = document.createElement("section");
+    todoCard.className = "card widget";
+    todoCard.innerHTML = `
+      <div class="widget__head">
+        <h2 class="widget__title">To-Do</h2>
+        <button type="button" class="btn btn--sm" data-go="todos">Open</button>
+      </div>
+      ${
+        todayTodoStats.total === 0 && yesterdayTodoStats.total === 0 && !todoItems.length
+          ? `<div class="widget-empty"><span>No tasks yet. Add a daily task or import a roadmap JSON.</span><button type="button" class="btn btn--primary btn--sm" data-go="todos">Open To-Do</button></div>`
+          : `
+            <div class="ring-wrap">
+              ${buildTodoRingSvg(todayTodoStats.pct)}
+              <div>
+                <strong>${todayTodoStats.total ? `${todayTodoStats.done}/${todayTodoStats.total} done today` : "Nothing planned today"}</strong>
+                <div class="field__hint">${
+                  yesterdayTodoStats.total > 0
+                    ? `Yesterday you completed ${yesterdayTodoStats.pct}%`
+                    : "No tasks planned yesterday"
+                }</div>
+              </div>
+            </div>
+            ${buildTodoBarChartSvg(todoSeries)}
+            ${
+              missedYesterday.length > 0
+                ? `<div class="row-actions" style="justify-content: space-between;">
+                    <span class="field__hint"><strong>${missedYesterday.length} task${missedYesterday.length === 1 ? "" : "s"} missed yesterday</strong></span>
+                    <button type="button" class="btn btn--sm" id="dash-open-missed-todos">Review missed</button>
+                  </div>`
+                : ""
+            }
+          `
+      }
+    `;
+    const openMissedBtn = todoCard.querySelector("#dash-open-missed-todos");
+    if (openMissedBtn) {
+      openMissedBtn.addEventListener("click", () => {
+        requestOpenMissedSection();
+        navigate("todos");
+      });
+    }
+    grid.appendChild(todoCard);
   }
 
   // 3. Study Streak with Fire Icon + embedded heatmap (NEVER hidden regardless of Settings)

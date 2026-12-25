@@ -36,6 +36,7 @@ import { renderGpaView } from "./features/gpa.js";
 import { renderExamsView } from "./features/exams.js";
 import { renderScholarshipsView } from "./features/scholarships.js";
 import { renderHabitsView } from "./features/habits.js";
+import { renderTodosView } from "./features/todos.js";
 import { renderStatsNotesView } from "./features/stats-notes.js";
 import { renderBackExamsView } from "./features/back-exams.js";
 import { escapeHtml } from "./core/ui.js";
@@ -65,6 +66,7 @@ const TOGGLEABLE_FEATURES = [
   { key: "exams", route: "exams", label: "Exams" },
   { key: "scholarships", route: "scholarships", label: "Scholarships" },
   { key: "habits", route: "habits", label: "Habits" },
+  { key: "todos", route: "todos", label: "To-Do" },
   { key: "stats", route: "stats", label: "Study and Notes" },
   { key: "backExams", route: "back-exams", label: "Back Exam" },
 ];
@@ -88,6 +90,7 @@ const ROUTE_TITLES = {
   exams: "Exam Countdown",
   scholarships: "Scholarships & Admissions",
   habits: "Habit Tracker",
+  todos: "To-Do",
   stats: "Statistics & Notes",
   "back-exams": "Back Exams",
   settings: "Settings",
@@ -462,6 +465,9 @@ async function navigate(route) {
       break;
     case "habits":
       await renderHabitsView(main, ctx);
+      break;
+    case "todos":
+      await renderTodosView(main, ctx);
       break;
     case "stats":
       await renderStatsNotesView(main, ctx);

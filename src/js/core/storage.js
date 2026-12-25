@@ -5,7 +5,7 @@
  */
 
 export const DB_NAME = "lakshya-db";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORE_NAMES = [
   "settings",
@@ -26,6 +26,8 @@ export const STORE_NAMES = [
   "habits",
   "notes",
   "pastPapers",
+  "todoItems",
+  "todoSources",
 ];
 
 /**
@@ -34,6 +36,13 @@ export const STORE_NAMES = [
 export const MIGRATIONS = {
   1: (db) => {
     for (const storeName of STORE_NAMES) {
+      if (!db.objectStoreNames.contains(storeName)) {
+        db.createObjectStore(storeName, { keyPath: "id" });
+      }
+    }
+  },
+  2: (db) => {
+    for (const storeName of ["todoItems", "todoSources"]) {
       if (!db.objectStoreNames.contains(storeName)) {
         db.createObjectStore(storeName, { keyPath: "id" });
       }
@@ -244,6 +253,7 @@ export const DEFAULT_ENABLED_FEATURES = {
   exams: true,
   scholarships: true,
   habits: true,
+  todos: true,
   stats: true,
   backExams: true,
 };

@@ -1,4 +1,4 @@
-const CACHE_NAME = "lakshya-shell-v1.3.0";
+const CACHE_NAME = "lakshya-shell-v1.4.0";
 
 const SHELL_ASSETS = [
   "./",
@@ -39,6 +39,7 @@ const SHELL_ASSETS = [
   "./src/js/features/exams.js",
   "./src/js/features/scholarships.js",
   "./src/js/features/habits.js",
+  "./src/js/features/todos.js",
   "./src/js/features/stats-notes.js",
   "./src/js/features/back-exams.js",
   "./data/grading-scales.json"

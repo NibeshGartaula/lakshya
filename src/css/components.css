@@ -401,3 +401,223 @@
     text-overflow: ellipsis;
   }
 }
+
+/* To-Do feature: header menu, prompt box, checklist, and missed tasks */
+.todo-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.todo-date-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.todo-date-input {
+  width: auto;
+  min-width: 148px;
+}
+
+.todo-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.todo-menu-trigger {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  font-size: var(--text-xl);
+  line-height: 1;
+  padding: 0 var(--space-2);
+}
+
+.todo-menu-dropdown {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 40;
+  width: min(360px, calc(100vw - 2rem));
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.todo-menu-dropdown[hidden] {
+  display: none;
+}
+
+.todo-menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.todo-menu-divider {
+  height: 1px;
+  background: var(--color-border);
+}
+
+.todo-prompt-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.todo-prompt-msg {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+
+.todo-prompt-textarea {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  min-height: 132px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  resize: vertical;
+}
+
+.todo-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.todo-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition-fast), opacity var(--transition-fast);
+}
+
+.todo-item--done {
+  opacity: 0.72;
+}
+
+.todo-item__main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.todo-item__check {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.todo-item__content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.todo-item__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.todo-item--done .todo-item__title {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.todo-item__note {
+  font-size: var(--text-xs);
+  color: var(--color-text-soft);
+  word-break: break-word;
+}
+
+.todo-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+}
+
+.todo-source-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.todo-source-label--custom {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.todo-item__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+
+.todo-missed-card {
+  border-color: var(--color-warning);
+  background: var(--color-warning-soft);
+  margin-bottom: var(--space-4);
+}
+
+.todo-missed-card .todo-item {
+  background: var(--color-surface);
+}
+
+.todo-chart-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 600px) {
+  .todo-item {
+    flex-direction: column;
+  }
+
+  .todo-item__actions {
+    align-self: flex-end;
+  }
+
+  .todo-menu-dropdown {
+    right: -4px;
+    width: min(320px, calc(100vw - 1.5rem));
+  }
+}
