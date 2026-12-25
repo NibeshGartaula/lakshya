@@ -617,7 +617,9 @@
   }
 
   .todo-menu-dropdown {
-    right: -4px;
-    width: min(320px, calc(100vw - 1.5rem));
+    left: 0;
+    right: auto;
+    width: min(320px, calc(100vw - 3rem));
+    max-width: calc(100vw - 3rem);
   }
 }
