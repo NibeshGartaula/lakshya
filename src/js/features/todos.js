@@ -171,6 +171,66 @@ async function deleteSourceAndItems(sourceId, storage) {
 }
 
 /**
+ * List all existing task tags (imported sources + Custom if any custom tasks exist)
+ * with their current task counts.
+ */
+export function listExistingTodoTags(sources, allItems) {
+  const counts = new Map();
+  for (const item of allItems || []) {
+    const key = item.sourceId || CUSTOM_SOURCE_ID;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+
+  const tags = (sources || []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    count: counts.get(s.id) || 0,
+    isCustom: false,
+  }));
+
+  const customCount = counts.get(CUSTOM_SOURCE_ID) || 0;
+  if (customCount > 0) {
+    tags.push({
+      id: CUSTOM_SOURCE_ID,
+      name: "Custom",
+      count: customCount,
+      isCustom: true,
+    });
+  }
+
+  return tags;
+}
+
+/**
+ * Delete all tasks belonging to the selected tag IDs (and their todoSources records,
+ * excluding "custom"). Leaves all unchecked tags and their tasks untouched.
+ */
+export async function deleteTodoTags(sourceIds, storage = getStorage()) {
+  const targetSet = new Set((sourceIds || []).filter(Boolean));
+  if (targetSet.size === 0) return { deletedItems: 0, deletedSources: 0 };
+
+  const allItems = await storage.getAll("todoItems");
+  let deletedItems = 0;
+  for (const item of allItems) {
+    const key = item.sourceId || CUSTOM_SOURCE_ID;
+    if (targetSet.has(key)) {
+      await storage.delete("todoItems", item.id);
+      deletedItems += 1;
+    }
+  }
+
+  let deletedSources = 0;
+  for (const sourceId of targetSet) {
+    if (sourceId !== CUSTOM_SOURCE_ID) {
+      await storage.delete("todoSources", sourceId);
+      deletedSources += 1;
+    }
+  }
+
+  return { deletedItems, deletedSources };
+}
+
+/**
  * Import a validated To-Do JSON payload (never replaces unrelated sources or custom tasks).
  * Always ignores any IDs present in the file and generates fresh app IDs.
  */
@@ -529,6 +589,8 @@ export async function renderTodosView(container, ctx = {}) {
     return sourceMap.get(sourceId)?.name || "Imported plan";
   };
 
+  const existingTags = listExistingTodoTags(sources, allItems);
+
   container.innerHTML = `
     <div class="card" style="margin-bottom: 1rem;">
       <div class="todo-header-bar" style="margin-bottom: 0;">
@@ -558,6 +620,32 @@ export async function renderTodosView(container, ctx = {}) {
               <div class="row-actions" style="justify-content: flex-end;">
                 <button type="button" class="btn btn--sm" id="todo-copy-prompt-btn">Copy</button>
               </div>
+            </div>
+            <div class="todo-menu-divider"></div>
+            <div class="todo-remove-box">
+              <p class="todo-remove-title">Remove existing tasks</p>
+              ${
+                existingTags.length === 0
+                  ? `<p class="todo-prompt-msg">No tasks to remove yet.</p>`
+                  : `
+                    <div class="todo-remove-list">
+                      ${existingTags
+                        .map(
+                          (tag) => `
+                        <label class="todo-remove-option">
+                          <input type="checkbox" class="todo-remove-check" data-remove-tag="${escapeHtml(tag.id)}" />
+                          <span class="todo-remove-label">
+                            <span class="todo-source-label ${tag.isCustom ? "todo-source-label--custom" : ""}">${escapeHtml(tag.name)}</span>
+                            <span class="field__hint">${tag.count} task${tag.count === 1 ? "" : "s"}</span>
+                          </span>
+                        </label>`
+                        )
+                        .join("")}
+                    </div>
+                    <div class="row-actions" style="justify-content: flex-end;">
+                      <button type="button" class="btn btn--danger btn--sm" id="todo-remove-tags-btn" disabled>Remove selected</button>
+                    </div>`
+              }
             </div>
           </div>
         </div>
@@ -775,6 +863,38 @@ export async function renderTodosView(container, ctx = {}) {
       if (copyBtn.isConnected) copyBtn.textContent = "Copy";
     }, 1800);
   });
+
+  // Remove existing tasks by tag
+  const removeChecks = [...container.querySelectorAll("[data-remove-tag]")];
+  const removeBtn = container.querySelector("#todo-remove-tags-btn");
+  if (removeBtn && removeChecks.length > 0) {
+    const syncRemoveBtn = () => {
+      const checkedCount = removeChecks.filter((cb) => cb.checked).length;
+      removeBtn.disabled = checkedCount === 0;
+    };
+    removeChecks.forEach((cb) => cb.addEventListener("change", syncRemoveBtn));
+    removeBtn.addEventListener("click", async () => {
+      const selectedIds = removeChecks.filter((cb) => cb.checked).map((cb) => cb.dataset.removeTag);
+      if (selectedIds.length === 0) return;
+
+      const selectedTags = existingTags.filter((t) => selectedIds.includes(t.id));
+      const totalTasks = selectedTags.reduce((sum, t) => sum + t.count, 0);
+      const tagNames = selectedTags.map((t) => t.name).join(", ");
+      const confirmed = confirm(
+        `Delete ${totalTasks} task${totalTasks === 1 ? "" : "s"} from: ${tagNames}?\n\nUnchecked tags will remain in the app.`
+      );
+      if (!confirmed) return;
+
+      closeMenu();
+      await deleteTodoTags(selectedIds, storage);
+      editingTodoId = null;
+      await renderTodosView(container, ctx);
+      const freshFeedback = container.querySelector("#todo-feedback");
+      if (freshFeedback) {
+        freshFeedback.innerHTML = `<div class="notice notice--success">Removed ${totalTasks} task${totalTasks === 1 ? "" : "s"} from ${escapeHtml(tagNames)}.</div>`;
+      }
+    });
+  }
 
   // Import JSON
   const importInput = container.querySelector("#todo-import-input");

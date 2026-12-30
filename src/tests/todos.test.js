@@ -6,8 +6,10 @@ import {
   computeDayCompletion,
   computeRecentCompletionSeries,
   createTodoExportPayload,
+  deleteTodoTags,
   importTodoPayload,
   importTodosFromJson,
+  listExistingTodoTags,
   moveMissedTasksToToday,
   toggleTodoDone,
   validateTodoImportPayload,
@@ -171,4 +173,36 @@ test("export payload includes done state and re-imports cleanly", async () => {
   const reimp = await importTodoPayload(exported, { storage: store2 });
   assert.equal(reimp.ok, true);
   assert.equal((await store2.getAll("todoItems")).filter((i) => i.done).length, 1);
+});
+
+test("listExistingTodoTags and deleteTodoTags remove only checked tags and leave others intact", async () => {
+  const store = createMemoryAdapter();
+  const custom = await addCustomTodo({ date: "2027-01-01", title: "Custom errand", minutes: 20 }, store);
+  const resA = await importTodoPayload(makeSampleRoadmap("AI/ML Roadmap", "2027-01-01"), { storage: store });
+  const resB = await importTodoPayload(makeSampleRoadmap("College Calendar", "2027-01-01"), { storage: store });
+
+  const tags = listExistingTodoTags(await store.getAll("todoSources"), await store.getAll("todoItems"));
+  assert.equal(tags.length, 3);
+  assert.equal(tags.find((t) => t.id === resA.source.id).count, 2);
+  assert.equal(tags.find((t) => t.id === resB.source.id).count, 2);
+  assert.equal(tags.find((t) => t.id === "custom").count, 1);
+
+  // Remove only AI/ML Roadmap
+  const deleted = await deleteTodoTags([resA.source.id], store);
+  assert.equal(deleted.deletedItems, 2);
+  assert.equal(deleted.deletedSources, 1);
+
+  const remainingSources = await store.getAll("todoSources");
+  const remainingItems = await store.getAll("todoItems");
+  assert.equal(remainingSources.length, 1);
+  assert.equal(remainingSources[0].id, resB.source.id);
+  assert.equal(remainingItems.length, 3); // 1 custom + 2 College Calendar
+  assert.ok(remainingItems.some((it) => it.id === custom.id));
+
+  // Remove custom tag
+  const deletedCustom = await deleteTodoTags(["custom"], store);
+  assert.equal(deletedCustom.deletedItems, 1);
+  assert.equal(deletedCustom.deletedSources, 0);
+  assert.equal((await store.getAll("todoItems")).length, 2);
+  assert.equal((await store.getAll("todoSources")).length, 1);
 });
